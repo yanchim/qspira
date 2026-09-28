@@ -1,0 +1,32 @@
+appId: app.qspira.player
+productName: Qspira
+asar: true
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - "!node_modules/**/*"
+extraResources:
+  - from: out/main/licenses
+    to: licenses/main
+  - from: out/renderer/licenses
+    to: licenses/renderer
+mac:
+  icon: icons/icon.icns
+  category: public.app-category.games
+  target:
+    - dmg
+    - zip
+win:
+  icon: icons/icon.ico
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  icon: icons/icon.png
+  category: Game
+  target:
+    - AppImage

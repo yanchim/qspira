@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@qsp/engine-legacy": ["./node_modules/@qsp/engine-legacy/dist/index.d.ts"]
+    },
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "vite.config.ts"]
+}

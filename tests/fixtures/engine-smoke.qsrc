@@ -1,0 +1,19 @@
+# start
+usehtml=1
+showstat 1
+showacts 1
+showobjs 1
+pl 'Fixture info'
+*pl '<h2>Engine fixture</h2>'
+act 'Ask name': $name = input('Your name?') & *pl 'Hello ' + $name
+act 'Wait': wait 500 & *pl 'Wait complete'
+act 'Save named': savegame 'quick.sav' & *pl 'Named save finished'
+act 'Load named': opengame 'quick.sav' & *pl 'Named load finished'
+act 'Game save dialog': savegame & *pl 'Save dialog finished'
+act 'Hide info': showstat 0
+act 'Hide choices': showacts 0
+act 'Timer': $counter='tick' & settimer 50
+--- start ---------------------------------
+# tick
+ticks+=1 & *clr & *pl '<h2>Tick <<ticks>></h2>'
+--- tick ---------------------------------
