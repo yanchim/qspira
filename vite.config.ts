@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import browserslist from "browserslist";
 import { defineConfig, minifySync, transformWithOxc, type Plugin } from "vite";
 
 function assetLicenses(): Plugin {
@@ -53,12 +54,28 @@ function qspBrowserEngine(): Plugin {
   };
 }
 
+function webTargets() {
+  const minimum = new Map<string, string>();
+  for (const entry of browserslist()) {
+    const [browser, versions] = entry.split(" ");
+    const [version] = versions.split("-");
+    const previous = minimum.get(browser);
+    if (!previous || version.localeCompare(previous, "en", { numeric: true }) < 0)
+      minimum.set(browser, version);
+  }
+  return Array.from(
+    minimum,
+    ([browser, version]) => `${browser === "ios_saf" ? "ios" : browser}${version}`,
+  );
+}
+
 export default defineConfig({
   plugins: [qspBrowserEngine(), react(), tailwindcss(), assetLicenses()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   build: {
+    target: webTargets(),
     license: { fileName: "licenses/dependencies.md" },
     rolldownOptions: {
       output: {

@@ -21,12 +21,16 @@ test("opening a QSP grants its directory and discovers nested resources", async 
   assert.equal(selected.name, "story.QSP");
   assert.equal(selected.folder.root, root);
   assert.equal(files.qspDirectory, root);
-  assert.deepEqual(selected.folder.resources.map((entry) => entry.relativePath).sort(), [
-    "images/portrait #1%.jpg",
-    "story.QSP",
-  ]);
+  assert.deepEqual(selected.folder.resources.sort(), ["images/portrait #1%.jpg", "story.QSP"]);
   assert.deepEqual(new Uint8Array(await files.readFile(selected.path)), Uint8Array.of(1, 2, 3));
   await assert.rejects(files.selectQspFile(join(root, "images", "portrait #1%.jpg")), /\.qsp/);
+
+  await writeFile(join(root, "images", "Added.QSP"), "mod");
+  assert.equal(
+    await files.findResource(root, "images/added.qsp"),
+    join(root, "images", "Added.QSP"),
+  );
+  assert.equal(await files.findResource(root, "images/missing.qsp"), null);
 });
 
 test("file access rejects traversal, sibling directories, and escaping symlinks", async (context) => {
@@ -42,6 +46,9 @@ test("file access rejects traversal, sibling directories, and escaping symlinks"
   const files = new QspFiles();
   const folder = await files.selectFolder(selected);
   assert.equal(folder.resources.length, 0);
+  assert.equal(await files.findResource(selected, "escape/private.txt"), null);
+  assert.equal(await files.findResource(selected, "../game-backup/private.txt"), null);
+  assert.equal(await files.findResource(outside, "private.txt"), null);
   await assert.rejects(files.readFile(join(outside, "private.txt")), /outside/);
   await assert.rejects(
     files.readFile(join(selected, "..", "game-backup", "private.txt")),

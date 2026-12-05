@@ -3,7 +3,17 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "electron-vite";
 import { mergeConfig } from "vite";
 
-import rendererConfig from "./vite.config";
+import rendererConfig from "./vite.config.ts";
+
+const renderer = mergeConfig(rendererConfig, {
+  root: ".",
+  build: {
+    minify: true,
+    outDir: "out/renderer",
+    rolldownOptions: { input: fileURLToPath(new URL("./index.html", import.meta.url)) },
+  },
+});
+renderer.build = { ...renderer.build, target: "chrome156" };
 
 export default defineConfig({
   main: {
@@ -29,13 +39,5 @@ export default defineConfig({
       },
     },
   },
-  renderer: mergeConfig(rendererConfig, {
-    root: ".",
-    build: {
-      target: "chrome156",
-      minify: true,
-      outDir: "out/renderer",
-      rolldownOptions: { input: fileURLToPath(new URL("./index.html", import.meta.url)) },
-    },
-  }),
+  renderer,
 });

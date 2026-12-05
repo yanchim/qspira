@@ -1,9 +1,10 @@
-import { createElement, useMemo, type ReactNode } from "react";
+import { createElement, memo, type ReactNode } from "react";
 
 import { genericCompatibility, type QspCompatibility } from "@/lib/qsp-compatibility";
 import { imageLabel, isQspImageChoice } from "@/lib/qsp-image-model";
-import { normalizeQspHtml, normalizeQspText } from "@/lib/qsp-markup";
+import { normalizeQspText, parseQspMarkup } from "@/lib/qsp-markup";
 import type { QspPalette } from "@/lib/qsp-palette";
+import type { ResourcePaths } from "@/lib/qsp-resources";
 import { readQspVideoSources } from "@/lib/qsp-video-sources";
 
 import { renderQspControlTable } from "./qsp-control";
@@ -199,7 +200,7 @@ function renderNode(
   return createElement(["left", "right", "centre"].includes(tag) ? "div" : tag, props, ...children);
 }
 
-export function QspMarkup({
+export const QspMarkup = memo(function QspMarkup({
   html,
   enabled,
   execute,
@@ -212,20 +213,18 @@ export function QspMarkup({
   enabled: boolean;
   execute: (code: string) => void;
   resolveResource: (path: string) => string | undefined;
+  /** Changing folders invalidates the rendered media even when its markup is unchanged. */
+  resourcePaths?: ResourcePaths;
   status?: boolean;
   palette?: QspPalette;
   compatibility?: QspCompatibility;
 }) {
-  const body = useMemo(
-    () =>
-      enabled ? new DOMParser().parseFromString(normalizeQspHtml(html), "text/html").body : null,
-    [enabled, html],
-  );
-  if (!body) return <>{normalizeQspText(html)}</>;
+  if (!enabled) return <>{normalizeQspText(html)}</>;
+  const { body } = parseQspMarkup(html);
   const render = (node: Node, index: number) =>
     renderNode(node, index, execute, resolveResource, status, palette, compatibility);
   if (status) return <>{Array.from(body.childNodes, render)}</>;
   const shop =
     compatibility.readCart && renderShoppingPage(body, compatibility.readCart, execute, render);
   return <>{shop ?? Array.from(body.childNodes, render)}</>;
-}
+});

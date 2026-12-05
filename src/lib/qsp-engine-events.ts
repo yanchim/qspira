@@ -31,6 +31,7 @@ export function bindQspEvents({
   world,
   current,
   readResource,
+  findResource,
   events,
 }: {
   api: QspEngine;
@@ -40,6 +41,7 @@ export function bindQspEvents({
   world: QspWorldSession;
   current: () => boolean;
   readResource: (file: ResourceFile) => Promise<ArrayBuffer>;
+  findResource?: (root: string, key: string) => Promise<string | null>;
   events: Events;
 }) {
   const { resources } = world;
@@ -152,17 +154,26 @@ export function bindQspEvents({
       events.status(message);
     }
     const next = resources.get(path);
-    if (!next) {
+    const root = resources.desktopRoot;
+    const key = resources.key(path);
+    const lookup = next ?? (root && key ? findResource?.(root, key) : undefined);
+    if (!lookup) {
       reportFailure(`${isNewGame ? "Game file" : "Library"} not found: ${path}`);
       done();
       return;
     }
     const source = resources.paths;
-    void readResource(next)
-      .then((data) => {
+    void Promise.resolve(lookup)
+      .then(async (file) => {
+        if (!current() || (!next && resources.paths !== source)) return;
+        if (!file) {
+          reportFailure(`${isNewGame ? "Game file" : "Library"} not found: ${path}`);
+          return;
+        }
+        const data = await readResource(file);
         if (!current()) return;
         if (!isNewGame) return api.openGame(data, false);
-        const name = typeof next === "string" ? next.split(/[\\/]/).at(-1)! : next.name;
+        const name = typeof file === "string" ? file.split(/[\\/]/).at(-1)! : file.name;
         return world.open(name, data, path, source);
       })
       .catch((error) => {

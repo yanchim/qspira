@@ -30,6 +30,7 @@ jobs:
       - run: pnpm run lint
       - run: pnpm test
       - run: pnpm run build:web
+      - run: pnpm exec tsc --noEmit -p tsconfig.electron.json
 
   package:
     name: Package ${{ matrix.platform }}

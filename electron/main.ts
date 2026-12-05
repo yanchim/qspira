@@ -75,6 +75,10 @@ function registerFileHandlers() {
     validateSender(event);
     return files.readFile(path);
   });
+  ipcMain.handle(desktopChannels.findResource, (event, root: unknown, key: unknown) => {
+    validateSender(event);
+    return files.findResource(root, key);
+  });
 }
 
 function createWindow() {

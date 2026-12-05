@@ -1,6 +1,7 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
+import { resourcePath } from "../src/lib/qsp-resource-path.ts";
 import type { DesktopFolder, DesktopQspFile } from "../src/shared/desktop.ts";
 
 export function isWithinDirectory(root: string, path: string): boolean {
@@ -10,22 +11,21 @@ export function isWithinDirectory(root: string, path: string): boolean {
 
 async function scanFolder(root: string): Promise<DesktopFolder["resources"]> {
   const resources: DesktopFolder["resources"] = [];
-  const directories = [root];
+  const directories = [{ path: root, prefix: "" }];
   while (directories.length) {
-    const directory = directories.pop()!;
+    const { path, prefix } = directories.pop()!;
     let entries;
     try {
-      entries = await readdir(directory, { withFileTypes: true });
+      entries = await readdir(path, { withFileTypes: true });
     } catch (error) {
-      if (directory === root) throw error;
+      if (!prefix) throw error;
       continue;
     }
     for (const entry of entries) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) directories.push(path);
-      else if (entry.isFile()) {
-        resources.push({ relativePath: relative(root, path).split(sep).join("/"), path });
-      }
+      const relativePath = prefix + entry.name;
+      if (entry.isDirectory())
+        directories.push({ path: join(path, entry.name), prefix: `${relativePath}/` });
+      else if (entry.isFile()) resources.push(relativePath);
     }
   }
   return resources;
@@ -66,9 +66,37 @@ export class QspFiles {
     return path;
   }
 
+  /** Resolve a newly added file after the initial resource scan. */
+  async findResource(root: unknown, key: unknown): Promise<string | null> {
+    if (typeof root !== "string" || !this.roots.has(root)) return null;
+    if (typeof key !== "string" || !key || key !== resourcePath(key)) return null;
+    let path = root;
+    const segments = key.split("/");
+    try {
+      for (const [index, segment] of segments.entries()) {
+        const last = index === segments.length - 1;
+        const entries = await readdir(path, { withFileTypes: true });
+        const entry = entries.findLast(
+          (entry) =>
+            entry.name.toLowerCase() === segment && (last ? entry.isFile() : entry.isDirectory()),
+        );
+        if (!entry) return null;
+        path = join(path, entry.name);
+      }
+      const resolved = await realpath(path);
+      return isWithinDirectory(root, resolved) && (await stat(resolved)).isFile() ? resolved : null;
+    } catch (error) {
+      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+      throw error;
+    }
+  }
+
   async readFile(requested: unknown): Promise<ArrayBuffer> {
     const path = await this.resolveFile(requested);
     const bytes = await readFile(path);
-    return Uint8Array.from(bytes).buffer;
+    const { buffer, byteOffset, byteLength } = bytes;
+    return byteOffset === 0 && byteLength === buffer.byteLength
+      ? buffer
+      : buffer.slice(byteOffset, byteOffset + byteLength);
   }
 }

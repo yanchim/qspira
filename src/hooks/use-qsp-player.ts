@@ -21,8 +21,9 @@ import { QspWorldSession } from "@/lib/qsp-world-session";
 type GameFile = File | { name: string; path: string };
 type SaveManagerRequest = { id: number; mode: SaveMode; onClose?: () => void };
 
-function folderEntries(folder: DesktopFolder): ResourceEntries {
-  return folder.resources.map(({ relativePath, path }) => [relativePath, path] as const);
+function* folderEntries(folder: DesktopFolder): ResourceEntries {
+  const prefix = folder.root.endsWith("/") ? folder.root : `${folder.root}/`;
+  for (const path of folder.resources) yield [path, prefix + path];
 }
 
 function readResource(file: ResourceFile) {
@@ -139,9 +140,9 @@ export function useQspPlayer(gameAudioMuted: boolean) {
 
   const resolveResource = resources.resolve;
 
-  function replaceResources(entries: ResourceEntries) {
+  function replaceResources(entries: ResourceEntries, desktopRoot?: string) {
     audioRef.current.close();
-    resources.replace(entries);
+    resources.replace(entries, desktopRoot);
     setResourcePaths(resources.paths);
     setViewSrc(resolveResource(viewPathRef.current));
     setStatus("Resources loaded.");
@@ -153,7 +154,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     try {
       const game = await desktop.pickQspFile();
       if (!current() || !game) return;
-      await openGame(game, folderEntries(game.folder));
+      await openGame(game, folderEntries(game.folder), game.folder.root);
     } catch (error) {
       if (current()) setStatus(`Could not open game: ${String(error)}`);
     }
@@ -166,7 +167,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     const current = () => selected() && worldRef.current?.saves === saves;
     try {
       const folder = await desktop.pickResourceFolder();
-      if (current() && folder) replaceResources(folderEntries(folder));
+      if (current() && folder) replaceResources(folderEntries(folder), folder.root);
     } catch (error) {
       if (current()) setStatus(`Could not open resource folder: ${String(error)}`);
     }
@@ -199,7 +200,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     [],
   );
 
-  function runOperation(action: (api: QspEngine) => Promise<void>) {
+  const runOperation = useCallback((action: (api: QspEngine) => Promise<void>) => {
     const api = engineRef.current;
     const generation = generationRef.current;
     if (!api || api.busy) return;
@@ -207,10 +208,13 @@ export function useQspPlayer(gameAudioMuted: boolean) {
       if (generation === generationRef.current)
         setStatus(`Could not run command: ${String(error)}`);
     });
-  }
-  function execute(code: string) {
-    runOperation((api) => api.execCode(code));
-  }
+  }, []);
+  const execute = useCallback(
+    (code: string) => {
+      runOperation((api) => api.execCode(code));
+    },
+    [runOperation],
+  );
 
   async function executeMessageLink(code: string) {
     const api = engineRef.current;
@@ -238,7 +242,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     setViewSrc(undefined);
   }
 
-  async function openGame(file: GameFile, entries: ResourceEntries) {
+  async function openGame(file: GameFile, entries: ResourceEntries, desktopRoot?: string) {
     setPendingGame(null);
     if (!file.name.toLowerCase().endsWith(".qsp")) {
       setStatus("Choose a .qsp game file.");
@@ -246,7 +250,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     }
     const selected = openingRef.current.start();
     const nextResources = new QspResources();
-    nextResources.replace(entries);
+    nextResources.replace(entries, desktopRoot);
     const selectedEngine = selectEngine(enginePreference, file.name, nextResources.paths);
     setStatus(`Loading ${file.name}…`);
     if (!engineRef.current) {
@@ -356,6 +360,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
         world,
         current,
         readResource,
+        findResource: desktop?.findResource,
         events: {
           main: setMain,
           stats: setStats,

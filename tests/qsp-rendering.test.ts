@@ -95,6 +95,31 @@ test("image links remain named controls when their whole icon table has missing 
   );
 });
 
+test("unchanged game markup renders images from a newly selected folder", async () => {
+  const { QspMarkup } = await vite.ssrLoadModule("/src/components/qsp-markup/qsp-markup.tsx");
+  const html = '<img src="portrait.png" alt="Portrait">';
+  const resources = new QspResources();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const props = { html, enabled: true, execute: () => {}, resolveResource: resources.resolve };
+  try {
+    resources.replace([["portrait.png", "/old/portrait.png"]]);
+    resources.prepareMarkup(html);
+    await act(() =>
+      root.render(createElement(QspMarkup, { ...props, resourcePaths: resources.paths })),
+    );
+    assert.match(decodeURIComponent(container.querySelector("img")!.src), /\/old\/portrait\.png$/);
+
+    resources.replace([["portrait.png", "/new/portrait.png"]]);
+    await act(() =>
+      root.render(createElement(QspMarkup, { ...props, resourcePaths: resources.paths })),
+    );
+    assert.match(decodeURIComponent(container.querySelector("img")!.src), /\/new\/portrait\.png$/);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
 test("colored navigation cells and status icons keep their backgrounds and actions", () => {
   const main =
     '<table bgcolor="#123456"><tr><th>Main</th><th><a href="exec:next">Next</a></th></tr></table>';
@@ -338,6 +363,47 @@ test("engine callbacks preserve input mode and report missing restore libraries 
   command.run(() => api.emit("open_game", "missing.qsp", false, () => resumed++));
   assert.equal(resumed, 2);
   assert.deepEqual(feedback, [[false, "Library not found: missing.qsp"]]);
+});
+
+test("a library added after opening the game is found before the command resumes", async () => {
+  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
+  const events: string[] = [];
+  const bytes = new Uint8Array([1]).buffer;
+  const api = Object.assign(new EventEmitter(), {
+    openGame(data: ArrayBuffer, isNewGame: boolean) {
+      assert.equal(data, bytes);
+      assert.equal(isNewGame, false);
+      events.push("open");
+    },
+  });
+  const resources = new QspResources();
+  resources.replace([], "/game");
+  resources.enterWorld("Nested/story.qsp");
+  bindQspEvents({
+    api,
+    world: { resources },
+    command: new QspCommandFeedback(() => {}),
+    current: () => true,
+    async findResource(root: string, key: string) {
+      assert.equal(root, "/game");
+      assert.equal(key, "nested/mods/added.qsp");
+      events.push("find");
+      return "/game/Nested/Mods/Added.qsp";
+    },
+    async readResource(file: string) {
+      assert.equal(file, "/game/Nested/Mods/Added.qsp");
+      events.push("read");
+      return bytes;
+    },
+    events: { input: () => {}, status: (message: string) => assert.fail(message) },
+  });
+  const completion = Promise.withResolvers<void>();
+  api.emit("open_game", "Mods\\Added.qsp", false, () => {
+    events.push("resume");
+    completion.resolve();
+  });
+  await completion.promise;
+  assert.deepEqual(events, ["find", "read", "open", "resume"]);
 });
 
 test("console save and load storage errors report failure before resuming the engine", async () => {

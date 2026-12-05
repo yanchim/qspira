@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import type { QspListItem } from "@/lib/qsp-engine/contracts";
 import { imageFileLabel, imageLabel } from "@/lib/qsp-image-model";
+import { parseQspMarkup } from "@/lib/qsp-markup";
 
 type LabelPart = string | { path: string; alt: string };
 
@@ -27,10 +28,7 @@ export function QspListLabel({
 }) {
   const parts = useMemo(() => {
     const label = item.title ?? item.name;
-    const name =
-      html && /[<&]/.test(label)
-        ? labelParts(new DOMParser().parseFromString(label, "text/html").body)
-        : [label];
+    const name = html && /[<&]/.test(label) ? labelParts(parseQspMarkup(label).body) : [label];
     const hasName = name.some((part) => typeof part !== "string" || part.trim());
     if (item.image)
       name.unshift({ path: item.image, alt: hasName ? "" : imageFileLabel(item.image) });

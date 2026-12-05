@@ -11,6 +11,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { useQspPlayer } from "@/hooks/use-qsp-player";
 import { QspPanel } from "@/lib/qsp-engine/contracts";
+import { parseQspMarkup } from "@/lib/qsp-markup";
 
 const desktopQuery = "(min-width: 1024px)";
 const storageKey = "qspira-panel-widths";
@@ -191,10 +192,7 @@ export function QspWorkspace({ player }: { player: WorkspacePlayer }) {
   const [objectsOpen, setObjectsOpen] = useState(true);
   const missingStatusImages = useMemo(() => {
     if (!htmlEnabled || !stats) return false;
-    const body = new DOMParser().parseFromString(stats, "text/html").body;
-    return Array.from(body.querySelectorAll("img[src]")).some(
-      (image) => !resourcePaths.has(image.getAttribute("src") ?? ""),
-    );
+    return parseQspMarkup(stats).images.some((path) => !resourcePaths.has(path));
   }, [htmlEnabled, stats, resourcePaths]);
   const displayObjects = useMemo(
     () =>
@@ -215,6 +213,7 @@ export function QspWorkspace({ player }: { player: WorkspacePlayer }) {
       palette={palette}
       execute={execute}
       resolveResource={resolveResource}
+      resourcePaths={resourcePaths}
       status={status}
     />
   );
