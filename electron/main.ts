@@ -142,6 +142,10 @@ function createWindow() {
     minHeight: 480,
     show: false,
     autoHideMenuBar: true,
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin"
+      ? { titleBarOverlay: true, trafficLightPosition: { x: 14, y: 15 } }
+      : { titleBarOverlay: { height: 44 } }),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
