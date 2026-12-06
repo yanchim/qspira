@@ -12,6 +12,7 @@ export type DesktopQspFile = {
 };
 
 export type DesktopApi = {
+  setTitleBarColors?: (background: string, foreground: string) => Promise<void>;
   getSaveDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
   pickQspFile: () => Promise<DesktopQspFile | null>;
@@ -23,6 +24,7 @@ export type DesktopApi = {
 };
 
 export const desktopChannels = {
+  setTitleBarColors: "qsp:set-title-bar-colors",
   getSaveDirectory: "qsp:save-directory",
   openExternal: "qsp:open-external",
   pickQspFile: "qsp:pick-file",

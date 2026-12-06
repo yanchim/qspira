@@ -5,7 +5,9 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeTheme,
   session,
+  systemPreferences,
   type IpcMainInvokeEvent,
   type MessageBoxOptions,
   type WebContents,
@@ -59,9 +61,35 @@ function validateSender(event: IpcMainInvokeEvent): BrowserWindow {
     event.senderFrame !== event.sender.mainFrame ||
     !isAppUrl(event.senderFrame.url)
   ) {
-    throw new Error("File access is only available to the Qspira window.");
+    throw new Error("This operation is only available to the Qspira window.");
   }
   return mainWindow;
+}
+
+function registerTitleBarHandler() {
+  if (process.platform !== "win32" && process.platform !== "linux") return;
+
+  ipcMain.handle(
+    desktopChannels.setTitleBarColors,
+    (event, background: unknown, foreground: unknown) => {
+      const window = validateSender(event);
+      const colorPattern = /^#[0-9a-f]{6}$/i;
+      if (
+        typeof background !== "string" ||
+        !colorPattern.test(background) ||
+        typeof foreground !== "string" ||
+        !colorPattern.test(foreground)
+      ) {
+        throw new TypeError("Expected sRGB title bar colors.");
+      }
+
+      const forcedColors = process.platform === "win32" && nativeTheme.inForcedColorsMode;
+      window.setTitleBarOverlay({
+        color: forcedColors ? systemPreferences.getColor("window") : background,
+        symbolColor: forcedColors ? systemPreferences.getColor("window-text") : foreground,
+      });
+    },
+  );
 }
 
 function registerFileHandlers() {
@@ -219,6 +247,7 @@ app
   .whenReady()
   .then(() => {
     registerProtocols(join(import.meta.dirname, "../renderer"), () => files);
+    registerTitleBarHandler();
     registerFileHandlers();
     registerExternalLinks(validateSender);
     session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) =>

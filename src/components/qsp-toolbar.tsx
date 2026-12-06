@@ -49,7 +49,8 @@ export function QspToolbar({
     <header
       aria-label="Player toolbar"
       className={cn(
-        "shrink-0 border-b border-border bg-card/90",
+        "shrink-0 border-b border-border",
+        desktop?.setTitleBarColors ? "bg-card text-card-foreground" : "bg-card/90",
         native && "select-none [app-region:drag]",
       )}
     >
