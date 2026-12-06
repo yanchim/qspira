@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { useQspPreviewLayout } from "@/hooks/use-qsp-preview-layout";
 import type { ResizeEdge } from "@/lib/qsp-preview-layout";
+import { cn } from "@/lib/utils";
 
 const resizeHandles = {
   n: "inset-x-3 -top-1 h-3 cursor-ns-resize",
@@ -41,8 +42,11 @@ function PreviewPopup({ src, alt }: { src: string; alt: string }) {
         onKeyDown={layout.moveByKey}
         onPointerMove={layout.drag}
         onLostPointerCapture={layout.endDrag}
-        style={{ ...layout.position, maxWidth: layout.width ? "100%" : undefined }}
-        className="pointer-events-auto absolute min-h-12 w-max max-w-full min-w-12 rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 transition-none duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-[min(44rem,100%)] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+        style={layout.position}
+        className={cn(
+          "pointer-events-auto absolute min-h-12 w-max max-w-full min-w-12 rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 transition-none duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+          !layout.width && "sm:max-w-[min(44rem,100%)]",
+        )}
       >
         <DialogTitle className="sr-only">Image preview</DialogTitle>
         <DialogDescription className="sr-only">
@@ -50,9 +54,12 @@ function PreviewPopup({ src, alt }: { src: string; alt: string }) {
           move the preview or Home to center it.
         </DialogDescription>
         <img
-          className="mx-auto max-h-[65dvh] max-w-full cursor-grab touch-none rounded-md object-contain select-none active:cursor-grabbing"
+          className={cn(
+            "mx-auto max-w-full cursor-grab touch-none rounded-md object-contain select-none active:cursor-grabbing",
+            !layout.width && "max-h-[65dvh]",
+          )}
           ref={layout.image}
-          style={layout.width ? { width: layout.width, maxHeight: "none" } : undefined}
+          style={layout.width ? { width: layout.width } : undefined}
           src={src}
           alt={alt}
           draggable={false}

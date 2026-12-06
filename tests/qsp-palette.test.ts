@@ -19,7 +19,7 @@ test("food-menu background attributes and parsed inline colors share theme roles
   assert.equal(paletteColor("white", palette.backgrounds), "var(--background)");
   assert.equal(paletteColor("rgb(230, 242, 255)", palette.backgrounds), "var(--muted)");
   assert.equal(paletteColor("#000", palette.foregrounds), "var(--foreground)");
-  assert.equal(paletteColor("#6a5acd", palette.foregrounds), "var(--link)");
+  assert.equal(paletteColor("#6a5acd", palette.foregrounds), "var(--foreground)");
 });
 
 test("table roles follow game palette changes rather than a fixed set of colors", () => {

@@ -132,10 +132,7 @@ export function qspStyle(node: Element, palette?: QspPalette): CSSProperties {
   }
   if (palette) {
     if (style.color && !hasFixedBackground(node, palette))
-      style.color =
-        node.closest("a[href]") && colorKey(style.color) === palette.linkColor
-          ? "var(--link)"
-          : paletteColor(style.color, palette.foregrounds);
+      style.color = paletteColor(style.color, palette.foregrounds);
     if (style.backgroundColor)
       style.backgroundColor = paletteColor(style.backgroundColor, palette.backgrounds);
   }

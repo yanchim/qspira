@@ -3,10 +3,11 @@ import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "r
 import { Button, buttonVariants } from "@/components/ui/button";
 import { desktop } from "@/lib/desktop";
 import { readQspExec } from "@/lib/qsp-markup";
+import { cn } from "@/lib/utils";
 import { externalUrl } from "@/shared/external-url";
 
 const linkLayout =
-  "inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] whitespace-normal underline";
+  "inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] whitespace-normal text-foreground underline";
 
 export function QspLink({
   href,
@@ -27,11 +28,10 @@ export function QspLink({
 }) {
   const [error, setError] = useState("");
   const code = readQspExec(href);
-  const textLinkStyle = { color: "var(--link)", ...style };
   if (code !== undefined)
     return (
       <Button
-        style={imageChoice ? style : textLinkStyle}
+        style={style}
         variant={imageChoice ? "outline" : "link"}
         aria-label={label}
         title={title}
@@ -63,12 +63,12 @@ export function QspLink({
   return (
     <>
       <a
-        style={textLinkStyle}
+        style={style}
         href={url}
         title={title}
         target="_blank"
         rel="noopener noreferrer"
-        className={buttonVariants({ variant: "link", className: linkLayout })}
+        className={cn(buttonVariants({ variant: "link" }), linkLayout)}
         onClick={open}
         onAuxClick={open}
       >

@@ -88,7 +88,7 @@ test("folder selection retries a failed launch and preserves active games and pr
     await act(() => player.execute("*pl 'Still playing' & pl 'Old status'"));
     assert.equal(player.palette, palette);
     await act(() => player.execute("lcolor = 16711935 & *pl 'New link color'"));
-    assert.equal(player.palette?.linkColor, "#ff00ff");
+    assert.equal(player.palette?.foregrounds["#ff00ff"], "var(--foreground)");
     await select(broken);
     await act(async () => {
       await folder(broken);
@@ -132,7 +132,7 @@ test("folder selection retries a failed launch and preserves active games and pr
     assert.equal(player.fileName, latest.name);
     assert.equal(player.main, initialStory);
     assert.equal(player.stats, initialStats);
-    assert.equal(player.palette?.linkColor, palette.linkColor);
+    assert.deepEqual(player.palette, palette);
     assert.equal(player.saveSession, latestSession);
     assert.notEqual(player.saveSession, saves);
     await act(() => player.closeSaveManager(save));

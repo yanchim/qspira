@@ -3,7 +3,6 @@ import type { QspEngine } from "./qsp-engine/contracts.ts";
 export type QspPalette = {
   backgrounds: Record<string, string>;
   foregrounds: Record<string, string>;
-  linkColor: string;
 };
 
 function sameColors(first: Record<string, string>, second: Record<string, string>) {
@@ -16,7 +15,6 @@ function sameColors(first: Record<string, string>, second: Record<string, string
 export function sameQspPalette(previous: QspPalette | undefined, next: QspPalette) {
   return (
     previous !== undefined &&
-    previous.linkColor === next.linkColor &&
     sameColors(previous.backgrounds, next.backgrounds) &&
     sameColors(previous.foregrounds, next.foregrounds)
   );
@@ -53,11 +51,10 @@ export function readQspPalette(
     "#000000": "var(--foreground)",
   };
   backgrounds[qspColor(api.readVariable("bcolor"))] = "var(--background)";
-  const linkColor = qspColor(api.readVariable("lcolor"));
-  foregrounds[linkColor] = "var(--link)";
+  foregrounds[qspColor(api.readVariable("lcolor"))] = "var(--foreground)";
   foregrounds[qspColor(api.readVariable("fcolor"))] = "var(--foreground)";
 
-  return { backgrounds, foregrounds, linkColor };
+  return { backgrounds, foregrounds };
 }
 
 export function paletteColor(value: string, colors: Record<string, string>): string {
