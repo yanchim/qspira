@@ -1,9 +1,11 @@
 export type DesktopFolder = {
+  access: number;
   root: string;
   resources: string[];
 };
 
 export type DesktopQspFile = {
+  access: number;
   name: string;
   path: string;
   folder: DesktopFolder;
@@ -13,18 +15,22 @@ export type DesktopApi = {
   getSaveDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
   pickQspFile: () => Promise<DesktopQspFile | null>;
+  pickQspLibrary: (root: string, directory: string) => Promise<string | null>;
   pickResourceFolder: () => Promise<DesktopFolder | null>;
   findResource: (root: string, key: string) => Promise<string | null>;
   readFile: (path: string) => Promise<ArrayBuffer>;
+  releaseAccess: (access: number) => Promise<void>;
 };
 
 export const desktopChannels = {
   getSaveDirectory: "qsp:save-directory",
   openExternal: "qsp:open-external",
   pickQspFile: "qsp:pick-file",
+  pickQspLibrary: "qsp:pick-library",
   pickResourceFolder: "qsp:pick-resource-folder",
   findResource: "qsp:find-resource",
   readFile: "qsp:read-file",
+  releaseAccess: "qsp:release-access",
 } as const;
 
 export function resourceUrl(path: string): string {

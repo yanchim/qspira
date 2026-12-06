@@ -59,6 +59,24 @@ function registerFileHandlers() {
       ? null
       : access.selectQspFile(result.filePaths[0]);
   });
+  ipcMain.handle(
+    desktopChannels.pickQspLibrary,
+    async (event, root: unknown, directory: unknown) => {
+      const window = validateSender(event);
+      const access = files;
+      const folder = await access.findResourceDirectory(root, directory);
+      if (!folder) throw new Error("The mod folder was not found in the selected game resources.");
+      const result = await dialog.showOpenDialog(window, {
+        title: "Choose a QSP mod",
+        defaultPath: folder,
+        filters: [{ name: "QSP mod", extensions: ["qsp"] }],
+        properties: ["openFile"],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      if ((await access.findResourceDirectory(root, directory)) !== folder) return null;
+      return access.selectQspLibrary(result.filePaths[0], folder);
+    },
+  );
   ipcMain.handle(desktopChannels.pickResourceFolder, async (event) => {
     const window = validateSender(event);
     const access = files;
@@ -79,10 +97,19 @@ function registerFileHandlers() {
     validateSender(event);
     return files.findResource(root, key);
   });
+  ipcMain.handle(desktopChannels.releaseAccess, (event, access: unknown) => {
+    validateSender(event);
+    files.release(access);
+  });
+}
+
+function resetFileAccess() {
+  files.clear();
+  files = new QspFiles();
 }
 
 function createWindow() {
-  files = new QspFiles();
+  resetFileAccess();
   const window = new BrowserWindow({
     title: "Qspira",
     width: 1280,
@@ -101,7 +128,16 @@ function createWindow() {
   mainWindow = window;
   window.once("ready-to-show", () => window.show());
   window.on("closed", () => {
-    if (mainWindow === window) mainWindow = null;
+    if (mainWindow === window) {
+      mainWindow = null;
+      resetFileAccess();
+    }
+  });
+  window.webContents.on("did-navigate", () => {
+    if (mainWindow === window) resetFileAccess();
+  });
+  window.webContents.on("render-process-gone", () => {
+    if (mainWindow === window) resetFileAccess();
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, url) => {

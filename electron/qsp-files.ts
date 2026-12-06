@@ -31,15 +31,40 @@ async function scanFolder(root: string): Promise<DesktopFolder["resources"]> {
   return resources;
 }
 
+let nextGrant = 0;
+
 export class QspFiles {
-  private readonly roots = new Set<string>();
+  private readonly grants = new Map<number, { path: string; folder: boolean }>();
   qspDirectory: string | undefined;
+
+  private grant(path: string, folder: boolean): number {
+    const access = ++nextGrant;
+    this.grants.set(access, { path, folder });
+    return access;
+  }
+
+  release(access: unknown) {
+    if (typeof access === "number") this.grants.delete(access);
+  }
+
+  clear() {
+    this.grants.clear();
+  }
+
+  private hasRoot(root: string) {
+    return [...this.grants.values()].some((grant) => grant.folder && grant.path === root);
+  }
+
+  private canRead(path: string) {
+    return [...this.grants.values()].some((grant) =>
+      grant.folder ? isWithinDirectory(grant.path, path) : grant.path === path,
+    );
+  }
 
   async selectFolder(directory: string): Promise<DesktopFolder> {
     const root = await realpath(directory);
     const resources = await scanFolder(root);
-    this.roots.add(root);
-    return { root, resources };
+    return { root, resources, access: this.grant(root, true) };
   }
 
   async selectQspFile(selected: string): Promise<DesktopQspFile> {
@@ -49,7 +74,21 @@ export class QspFiles {
     }
     const folder = await this.selectFolder(dirname(path));
     this.qspDirectory = folder.root;
-    return { name: basename(path), path, folder };
+    return { name: basename(path), path, folder, access: this.grant(path, false) };
+  }
+
+  async selectQspLibrary(selected: string, directory: string): Promise<string> {
+    const path = await realpath(selected);
+    const filename = basename(selected);
+    const extension = extname(filename);
+    if (
+      extension.toLowerCase() !== ".qsp" ||
+      path !== join(directory, filename) ||
+      !(await stat(path)).isFile()
+    ) {
+      throw new Error("Choose a .qsp file directly inside this game's mod folder.");
+    }
+    return basename(filename, extension);
   }
 
   async resolveFile(requested: unknown): Promise<string> {
@@ -57,34 +96,47 @@ export class QspFiles {
       throw new Error("Invalid file path.");
     }
     const path = await realpath(requested);
-    if (
-      ![...this.roots].some((root) => isWithinDirectory(root, path)) ||
-      !(await stat(path)).isFile()
-    ) {
+    if (!this.canRead(path) || !(await stat(path)).isFile() || !this.canRead(path)) {
       throw new Error("File is outside the selected QSP folders.");
     }
     return path;
   }
 
   /** Resolve a newly added file after the initial resource scan. */
-  async findResource(root: unknown, key: unknown): Promise<string | null> {
-    if (typeof root !== "string" || !this.roots.has(root)) return null;
+  findResource(root: unknown, key: unknown): Promise<string | null> {
+    return this.findResourcePath(root, key, "file");
+  }
+
+  findResourceDirectory(root: unknown, key: unknown): Promise<string | null> {
+    return this.findResourcePath(root, key, "directory");
+  }
+
+  private async findResourcePath(
+    root: unknown,
+    key: unknown,
+    kind: "file" | "directory",
+  ): Promise<string | null> {
+    if (typeof root !== "string" || !this.hasRoot(root)) return null;
     if (typeof key !== "string" || !key || key !== resourcePath(key)) return null;
     let path = root;
     const segments = key.split("/");
     try {
       for (const [index, segment] of segments.entries()) {
-        const last = index === segments.length - 1;
+        const file = index === segments.length - 1 && kind === "file";
         const entries = await readdir(path, { withFileTypes: true });
         const entry = entries.findLast(
           (entry) =>
-            entry.name.toLowerCase() === segment && (last ? entry.isFile() : entry.isDirectory()),
+            entry.name.toLowerCase() === segment && (file ? entry.isFile() : entry.isDirectory()),
         );
         if (!entry) return null;
         path = join(path, entry.name);
       }
       const resolved = await realpath(path);
-      return isWithinDirectory(root, resolved) && (await stat(resolved)).isFile() ? resolved : null;
+      if (!isWithinDirectory(root, resolved)) return null;
+      const entry = await stat(resolved);
+      return this.hasRoot(root) && (kind === "file" ? entry.isFile() : entry.isDirectory())
+        ? resolved
+        : null;
     } catch (error) {
       if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
       throw error;
