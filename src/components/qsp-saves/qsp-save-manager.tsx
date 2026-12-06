@@ -1,16 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,13 +16,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { desktop } from "@/lib/desktop";
-import type { QspSaveInfo } from "@/lib/qsp-saves";
 
+import { QspSaveConfirmation } from "./qsp-save-confirmation";
+import { QspSaveList } from "./qsp-save-list";
 import { useSaveManager, type SaveManagerProps } from "./use-save-manager";
 
 export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
@@ -48,21 +37,19 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
     busy,
     loading,
     listFailed,
-    overwrite,
+    confirmation,
     selectOverwrite,
-    cancelOverwrite,
-    confirmOverwrite,
+    selectDelete,
+    cancelConfirmation,
+    confirm,
     retry,
     save,
     importFile,
     load,
     download,
-    remove,
   } = useSaveManager(props);
-  const [deleteTarget, setDeleteTarget] = useState<QspSaveInfo | null>(null);
-  const deleteTrigger = useRef<HTMLButtonElement>(null);
-  const cancelDelete = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const confirmationTrigger = useRef<HTMLElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const nameId = useId();
   const [location, setLocation] = useState(() =>
@@ -136,7 +123,7 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             )}
           </Field>
         )}
-        {error && (
+        {error && !confirmation && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -145,6 +132,11 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              const focused = document.activeElement;
+              confirmationTrigger.current =
+                focused instanceof HTMLElement && event.currentTarget.contains(focused)
+                  ? focused
+                  : (event.nativeEvent as SubmitEvent).submitter;
               void save();
             }}
           >
@@ -166,137 +158,33 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             </FieldGroup>
           </form>
         )}
-        {overwrite && (
-          <Alert>
-            <AlertDescription>
-              Replace {overwrite.name}?
-              <div className="flex gap-2">
-                <Button disabled={busy} onClick={() => void confirmOverwrite()}>
-                  Replace save
-                </Button>
-                <Button variant="outline" disabled={busy} onClick={cancelOverwrite}>
-                  Cancel
-                </Button>
-              </div>
-            </AlertDescription>
-          </Alert>
-        )}
-        <ScrollArea className="h-72 max-h-[40dvh]" viewportProps={{ "aria-label": "Saves" }}>
-          <div className="flex flex-col gap-3 pr-3">
-            {loading ? (
-              <p>Loading saves…</p>
-            ) : listFailed ? (
-              <div className="flex flex-col gap-3">
-                <p>The save list could not be loaded.</p>
-                <Button variant="outline" onClick={retry}>
-                  Retry
-                </Button>
-              </div>
-            ) : entries.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>No saves yet</EmptyTitle>
-                  <EmptyDescription>
-                    Save your progress or import an existing save file.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              entries.map((entry) => (
-                <div
-                  key={entry.name}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium break-all">{entry.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(entry.updatedAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {mode === "save" ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          selectOverwrite(entry.name);
-                        }}
-                      >
-                        Overwrite
-                      </Button>
-                    ) : (
-                      <Button size="sm" disabled={busy} onClick={() => void load(entry.name)}>
-                        {source === props.game ? "Load" : "Load in current build"}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void download(entry.name)}
-                    >
-                      Export
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      aria-haspopup="dialog"
-                      aria-label={`Delete ${entry.name}`}
-                      disabled={busy}
-                      onClick={(event) => {
-                        deleteTrigger.current = event.currentTarget;
-                        setDeleteTarget(entry);
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
-        <AlertDialog
-          open={deleteTarget !== null}
-          onOpenChange={(open) => {
-            if (!open && !busy) setDeleteTarget(null);
+        <QspSaveList
+          entries={entries}
+          loading={loading}
+          listFailed={listFailed}
+          busy={busy}
+          mode={mode}
+          fromOtherBuild={source !== props.game}
+          onSelect={(name, trigger) => {
+            if (mode === "save") {
+              confirmationTrigger.current = trigger;
+              selectOverwrite(name);
+            } else void load(name);
           }}
-        >
-          <AlertDialogContent
-            initialFocus={cancelDelete}
-            finalFocus={() =>
-              deleteTrigger.current?.isConnected ? deleteTrigger.current : title.current
-            }
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete save?</AlertDialogTitle>
-              <AlertDialogDescription className="wrap-anywhere">
-                This will permanently delete {deleteTarget?.name} from Qspira.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel ref={cancelDelete} disabled={busy}>
-                Cancel
-              </AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                disabled={busy}
-                onClick={async () => {
-                  if (!deleteTarget) return;
-                  await remove(deleteTarget);
-                  setDeleteTarget(null);
-                }}
-              >
-                Delete save
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          onExport={download}
+          onDelete={(entry, trigger) => {
+            confirmationTrigger.current = trigger;
+            selectDelete(entry);
+          }}
+          onRetry={retry}
+        />
         <Button
           variant="outline"
           disabled={busy || loading || source !== props.game}
-          onClick={() => picker.current?.click()}
+          onClick={(event) => {
+            confirmationTrigger.current = event.currentTarget;
+            picker.current?.click();
+          }}
         >
           Import save
         </Button>
@@ -311,6 +199,20 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             if (file) void importFile(file);
           }}
         />
+        {props.open && confirmation && (
+          <QspSaveConfirmation
+            confirmation={confirmation}
+            busy={busy}
+            error={error}
+            onClose={cancelConfirmation}
+            onConfirm={confirm}
+            finalFocus={(deleted) =>
+              !deleted && confirmationTrigger.current?.isConnected
+                ? confirmationTrigger.current
+                : title.current
+            }
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

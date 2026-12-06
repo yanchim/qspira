@@ -24,7 +24,9 @@ export type SaveManagerProps = {
   onLoad: (save: QspSave, fromOtherBuild: boolean) => Promise<void>;
   onClose: () => void;
 };
-type Replacement = { name: string; data?: ArrayBuffer };
+export type SaveConfirmation =
+  | { kind: "overwrite"; name: string; data?: ArrayBuffer }
+  | { kind: "delete"; name: string; game: string };
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "";
 }
@@ -52,7 +54,7 @@ export function useSaveManager({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
-  const [overwrite, setOverwrite] = useState<Replacement | null>(null);
+  const [confirmation, setConfirmation] = useState<SaveConfirmation | null>(null);
   const running = useRef(false);
   const active = useRef(true);
 
@@ -101,7 +103,7 @@ export function useSaveManager({
     setLoading(true);
     setEntries([]);
     setError("");
-    setOverwrite(null);
+    setConfirmation(null);
     setSource(key);
   }
 
@@ -137,13 +139,14 @@ export function useSaveManager({
     setError("");
     void refresh();
   }
-  function changeName(value: string) {
-    setName(value);
-    setOverwrite(null);
-  }
   function selectOverwrite(value: string) {
+    setError("");
     setName(value);
-    setOverwrite({ name: value });
+    setConfirmation({ kind: "overwrite", name: value });
+  }
+  function selectDelete(entry: QspSaveInfo) {
+    setError("");
+    setConfirmation({ kind: "delete", name: entry.name, game: entry.game });
   }
   function save() {
     return run(async () => {
@@ -153,7 +156,7 @@ export function useSaveManager({
         ? path
         : path.slice(0, path.lastIndexOf("/") + 1) + saveName(path);
       if (entries.some((entry) => entry.name === target)) {
-        setOverwrite({ name: target });
+        setConfirmation({ kind: "overwrite", name: target });
         return;
       }
       try {
@@ -161,20 +164,7 @@ export function useSaveManager({
         if (active.current) onClose();
       } catch (failure) {
         if (errorName(failure) !== "ConstraintError") throw failure;
-        if (active.current) setOverwrite({ name: target });
-      }
-    });
-  }
-  function confirmOverwrite() {
-    return run(async () => {
-      if (!overwrite) return;
-      if (overwrite.data) {
-        await putSave(game, overwrite.name, overwrite.data, true, fileName);
-        await refresh();
-        if (active.current) setOverwrite(null);
-      } else {
-        await onSave(overwrite.name, true);
-        if (active.current) onClose();
+        if (active.current) setConfirmation({ kind: "overwrite", name: target });
       }
     });
   }
@@ -189,7 +179,7 @@ export function useSaveManager({
         await refresh();
       } catch (failure) {
         if (errorName(failure) !== "ConstraintError") throw failure;
-        if (active.current) setOverwrite({ name: target, data });
+        if (active.current) setConfirmation({ kind: "overwrite", name: target, data });
       }
     });
   }
@@ -214,15 +204,28 @@ export function useSaveManager({
       if (active.current) exportSave(save.data, save.name);
     });
   }
-  function remove(entry: QspSaveInfo) {
+  function confirm() {
     return run(async () => {
-      await deleteSave(entry.game, entry.name);
+      if (!confirmation) return;
+      if (confirmation.kind === "overwrite") {
+        if (confirmation.data) {
+          await putSave(game, confirmation.name, confirmation.data, true, fileName);
+          await refresh();
+          if (active.current) setConfirmation(null);
+        } else {
+          await onSave(confirmation.name, true);
+          if (active.current) onClose();
+        }
+        return;
+      }
+      await deleteSave(confirmation.game, confirmation.name);
       if (!active.current) return;
-      if (overwrite?.name === entry.name) setOverwrite(null);
-      notify("success", "Save deleted", entry.name);
+      notify("success", "Save deleted", confirmation.name);
       const remaining = await refresh();
-      if (active.current && entry.game !== game && remaining?.length === 0) {
-        setBuilds((values) => values.filter((build) => build.game !== entry.game));
+      if (!active.current) return;
+      setConfirmation(null);
+      if (confirmation.game !== game && remaining?.length === 0) {
+        setBuilds((values) => values.filter((build) => build.game !== confirmation.game));
         chooseBuild(game);
       }
     });
@@ -234,20 +237,20 @@ export function useSaveManager({
     chooseBuild,
     entries,
     name,
-    changeName,
+    changeName: setName,
     error,
     busy,
     loading,
     listFailed,
-    overwrite,
+    confirmation,
     selectOverwrite,
-    cancelOverwrite: () => setOverwrite(null),
-    confirmOverwrite,
+    selectDelete,
+    cancelConfirmation: () => setConfirmation(null),
+    confirm,
     retry,
     save,
     importFile,
     load,
     download,
-    remove,
   };
 }

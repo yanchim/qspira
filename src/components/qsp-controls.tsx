@@ -2,11 +2,16 @@ import { cn } from "cn";
 import { Boxes, ChevronDown, ListOrdered } from "lucide-react";
 
 import { QspListLabel } from "@/components/qsp-list-label";
+import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useQspShortcuts } from "@/hooks/use-qsp-shortcuts";
 import { QspPanel, type QspListItem } from "@/lib/qsp-engine/contracts";
 import { plainText } from "@/lib/qsp-text";
@@ -78,12 +83,10 @@ export function QspControls({
             </CollapsibleTrigger>
           </header>
           <CollapsibleContent keepMounted className="flex min-h-0 flex-col">
-            <ScrollArea
+            <QspScrollArea
               className="min-h-0 lg:flex-1"
-              viewportProps={{
-                "aria-label": "Object list",
-                className: "h-auto max-h-[calc(35dvh-3rem)] lg:h-full lg:max-h-none",
-              }}
+              label="Object list"
+              viewportClassName="h-auto max-h-[calc(35dvh-3rem)] lg:h-full lg:max-h-none"
             >
               <div className="flex flex-col gap-1 px-2 pb-3">
                 {displayObjects.map(({ item, index }) => (
@@ -106,7 +109,7 @@ export function QspControls({
                   </Button>
                 ))}
               </div>
-            </ScrollArea>
+            </QspScrollArea>
           </CollapsibleContent>
         </Collapsible>
       )}
@@ -119,9 +122,10 @@ export function QspControls({
             <ListOrdered className="size-4" />
             <h2 className="text-sm font-medium">Choices</h2>
           </header>
-          <ScrollArea
+          <QspScrollArea
             className="min-h-0 lg:flex-1"
-            viewportProps={{ "aria-label": "Choice list", className: "h-auto lg:h-full" }}
+            label="Choice list"
+            viewportClassName="h-auto lg:h-full"
           >
             <div className="flex flex-col gap-3 px-4 pb-4">
               {actions.length > 0 ? (
@@ -152,29 +156,33 @@ export function QspControls({
                 <p className="text-xs text-muted-foreground">No choices available right now.</p>
               )}
             </div>
-          </ScrollArea>
+          </QspScrollArea>
         </section>
       )}
       {visible[QspPanel.INPUT] === true && (
         <form
-          className="flex shrink-0 flex-col gap-2 px-4 pb-4"
+          className="shrink-0 px-4 pb-4"
           onSubmit={(event) => {
             event.preventDefault();
             submitInput();
           }}
         >
-          <Input
-            disabled={busy}
-            aria-label="Game input"
-            placeholder="Enter a command…"
-            value={userInput}
-            onChange={(event) => {
-              updateInput(event.target.value);
-            }}
-          />
-          <Button type="submit" size="sm" disabled={busy}>
-            Submit
-          </Button>
+          <InputGroup>
+            <InputGroupInput
+              disabled={busy}
+              aria-label="Game input"
+              placeholder="Enter a command…"
+              value={userInput}
+              onChange={(event) => {
+                updateInput(event.target.value);
+              }}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton type="submit" disabled={busy}>
+                Submit
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
         </form>
       )}
     </aside>

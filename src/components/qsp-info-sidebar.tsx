@@ -1,9 +1,9 @@
 import { ChevronDown, Info } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 export function QspInfoSidebar({
   compact = false,
@@ -19,15 +19,13 @@ export function QspInfoSidebar({
     </>
   );
   const content = (
-    <ScrollArea
+    <QspScrollArea
       className="min-h-0 lg:flex-1"
-      viewportProps={{
-        className: "h-auto max-h-[35dvh] [overflow-anchor:none] lg:h-full lg:max-h-none",
-        "aria-label": "Info content",
-      }}
+      label="Info content"
+      viewportClassName="h-auto max-h-[35dvh] [overflow-anchor:none] lg:h-full lg:max-h-none"
     >
       <div className="px-4 pb-4">{children}</div>
-    </ScrollArea>
+    </QspScrollArea>
   );
   return (
     <aside
