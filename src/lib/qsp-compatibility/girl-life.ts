@@ -1,3 +1,4 @@
+import { readQspExec } from "../qsp-markup.ts";
 import { colorKey, readQspPalette } from "../qsp-palette.ts";
 import { resourcePath } from "../qsp-resource-path.ts";
 import type { ResourcePaths } from "../qsp-resources.ts";
@@ -7,6 +8,20 @@ import { findGirlLifePortraitHeading, readGirlLifeOverview } from "./girl-life-o
 import type { QspCompatibility } from "./index.ts";
 
 const blankPreview = "images/pc/items/blank.jpg";
+
+function findThemePreviews(body: HTMLElement): ReadonlySet<Element> {
+  const previews = new Set<Element>();
+  for (const link of body.querySelectorAll("td[bgcolor] > a[href]")) {
+    const action = readQspExec(link.getAttribute("href"));
+    if (
+      action &&
+      /^\s*\$cfg_vars\[['"]theme_main_name['"]\]\s*=/i.test(action) &&
+      /&\s*gs\s+['"]themes['"]\s*,\s*['"]set_theme['"]/i.test(action)
+    )
+      previews.add(link.parentElement!);
+  }
+  return previews;
+}
 
 export function matchesGirlLife(name: string, paths: ResourcePaths): boolean {
   return (
@@ -19,6 +34,7 @@ export function matchesGirlLife(name: string, paths: ResourcePaths): boolean {
 export const girlLife = {
   readOverview: readGirlLifeOverview,
   portraitHeading: findGirlLifePortraitHeading,
+  findColorPreviews: findThemePreviews,
   readCart: readGirlLifeCart,
   preferredEngine: "legacy",
   readPalette(api) {

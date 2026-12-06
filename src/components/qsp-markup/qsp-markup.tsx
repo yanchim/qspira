@@ -69,11 +69,15 @@ export const QspMarkup = memo(function QspMarkup({
 }) {
   if (!enabled) return <>{normalizeQspText(html)}</>;
 
+  const body = inlineImage?.heading.ownerDocument.body ?? parseQspMarkup(html).body;
+  const colorPreviews = palette && !status ? compatibility.findColorPreviews?.(body) : undefined;
+
   function renderNode(
     node: Node,
     key: number,
     originalLayout = false,
     portrait?: QspInlineImage,
+    preserveColors = false,
   ): ReactNode {
     if (node.nodeType === Node.TEXT_NODE) {
       const content = normalizeQspText(node.textContent ?? "");
@@ -90,6 +94,8 @@ export const QspMarkup = memo(function QspMarkup({
 
     const tag = node.tagName.toLowerCase();
     if (discardedTags.has(tag)) return null;
+    const authoredColors = preserveColors || colorPreviews?.has(node);
+    const nodePalette = authoredColors ? undefined : palette;
     if (!originalLayout && node instanceof HTMLTableElement && !node.caption && !node.tFoot) {
       const table = status
         ? renderStatusTable(node, key, execute, resolveResource, (child, index) =>
@@ -100,7 +106,7 @@ export const QspMarkup = memo(function QspMarkup({
             key,
             execute,
             compatibility,
-            (child, index) => renderNode(child, index),
+            (child, index) => renderNode(child, index, false, undefined, authoredColors),
             portrait,
           );
       if (table) return table;
@@ -119,7 +125,7 @@ export const QspMarkup = memo(function QspMarkup({
     )
       return null;
     const children = Array.from(node.childNodes, (child, index) =>
-      renderNode(child, index, originalLayout, portrait),
+      renderNode(child, index, originalLayout, portrait, authoredColors),
     );
     if (!tags.has(tag)) return createElement("span", { key }, ...children);
 
@@ -135,7 +141,7 @@ export const QspMarkup = memo(function QspMarkup({
           key={key}
           node={node}
           src={src}
-          palette={palette}
+          palette={nodePalette}
           choice={!status && isQspImageChoice(node.closest("a"), compatibility)}
         />
       );
@@ -167,7 +173,7 @@ export const QspMarkup = memo(function QspMarkup({
       const imageChoice = !status && isQspImageChoice(node, compatibility);
       return (
         <QspLink
-          style={qspStyle(node, palette)}
+          style={qspStyle(node, nodePalette)}
           title={node.getAttribute("title") || undefined}
           imageChoice={imageChoice}
           label={imageChoice ? imageChoiceLabel(node) : undefined}
@@ -183,7 +189,7 @@ export const QspMarkup = memo(function QspMarkup({
     if (originalLayout && ["table", "tbody", "tr", "td", "th"].includes(tag))
       return createElement(
         tag,
-        { ...qspPresentation(node, palette), key, className: undefined },
+        { ...qspPresentation(node, nodePalette), key, className: undefined },
         ...children,
       );
 
@@ -191,11 +197,11 @@ export const QspMarkup = memo(function QspMarkup({
       return createElement(
         "div",
         { key, className: "my-4 max-w-full overflow-x-auto rounded-lg border border-border" },
-        createElement("table", qspPresentation(node, palette), ...children),
+        createElement("table", qspPresentation(node, nodePalette), ...children),
       );
     }
 
-    const props = { key, ...qspPresentation(node, palette) };
+    const props = { key, ...qspPresentation(node, nodePalette) };
     if (node === portrait?.heading)
       return createElement(
         tag,
@@ -209,7 +215,6 @@ export const QspMarkup = memo(function QspMarkup({
     );
   }
 
-  const body = inlineImage?.heading.ownerDocument.body ?? parseQspMarkup(html).body;
   const render = (node: Node, index: number) => renderNode(node, index, false, inlineImage);
   if (status) return <>{Array.from(body.childNodes, render)}</>;
   const shop =

@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
 import { genericCompatibility } from "../src/lib/qsp-compatibility/index.ts";
 import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
+import { colorKey, readQspPalette } from "../src/lib/qsp-palette.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
 import { vite, window } from "./helpers/player-environment.ts";
 
@@ -50,6 +51,37 @@ test("only the Girl Life mod-name prompt is eligible for the file picker", () =>
   assert.equal(genericCompatibility.modDirectory?.(prompt), undefined);
   assert.equal(girlLife.modDirectory("Are you sure you want to delete this mod?"), undefined);
   assert.equal(girlLife.modDirectory("Enter a new name"), undefined);
+});
+
+test("Girl Life theme previews preserve their colors even when they match the active game palette", () => {
+  const palette = readQspPalette({
+    readVariable: (name) => ({ bcolor: 0x362b00, fcolor: 0x969483 })[name] ?? 0,
+    readVariableByKey: () => "",
+  });
+  const samples = [
+    { name: "White", mode: "static", background: "#ffffff", text: "#000000" },
+    { name: "Black", mode: "static", background: "#000000", text: "#ffffff" },
+    { name: "Solarized Dark", mode: "static", background: "#002b36", text: "#839496" },
+    { name: "Tokyo Night", mode: "dynamic", background: "#1a1b26", text: "#c0caf5" },
+  ];
+  const swatches = samples.map(
+    ({ name, mode, background, text }) => `
+      <td bgcolor="${background}" style="outline:3px solid red;outline-offset:-3px">
+        <a href="exec: $cfg_vars['theme_main_name'] = '${name}' &amp; gs 'themes', 'set_theme', '${name}', '${mode}'" style="color:${text}">${name}</a>
+      </td>`,
+  );
+  const main = `<table><tr>${swatches.join("")}<td bgcolor="#002b36">Ordinary cell</td></tr></table>`;
+  const cells = workspace({ main, palette }).querySelectorAll("td");
+  for (const [index, { name, background, text }] of samples.entries()) {
+    const cell = cells[index];
+    const button = cell.querySelector("button");
+    assert.equal(button?.textContent, name);
+    assert.equal(colorKey(cell.style.backgroundColor), background);
+    assert.equal(colorKey(button?.style.color ?? ""), text);
+    assert.equal(cell.style.outlineColor, "red");
+    assert.equal(cell.style.outlineOffset, "-3px");
+  }
+  assert.equal(cells[samples.length].style.backgroundColor, "var(--background)");
 });
 
 test("a closed status heading keeps subsequent mod actions in source order, including duplicates", () => {

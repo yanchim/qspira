@@ -37,6 +37,7 @@ export type StatusHeading = {
 export type QspCompatibility = {
   readOverview?(table: HTMLTableElement): Overview | undefined;
   portraitHeading?(body: HTMLElement): HTMLTableCellElement | undefined;
+  findColorPreviews?(body: HTMLElement): ReadonlySet<Element>;
   readCart?(table: HTMLTableElement): ShoppingCart | undefined;
   preferredEngine: EngineId;
   readPalette: typeof readQspPalette;

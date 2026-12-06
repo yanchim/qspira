@@ -51,6 +51,8 @@ const properties = [
   "borderRadius",
   "borderCollapse",
   "borderSpacing",
+  "outline",
+  "outlineOffset",
   "tableLayout",
   "alignItems",
   "justifyContent",
