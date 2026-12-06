@@ -1,8 +1,9 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { desktop } from "@/lib/desktop";
+import type { Theme } from "@/shared/desktop";
 
-export type Theme = "system" | "light" | "dark";
+export type { Theme } from "@/shared/desktop";
 
 const storageKey = "qspira-theme";
 const ThemeContext = createContext<{
@@ -20,7 +21,7 @@ function storedTheme(): Theme {
   return "system";
 }
 
-function syncTitleBarColors() {
+function syncTitleBarColors(theme: Theme) {
   const setTitleBarColors = desktop?.setTitleBarColors;
   if (!setTitleBarColors) return;
 
@@ -37,9 +38,11 @@ function syncTitleBarColors() {
     return `#${Array.from(channels, (value) => value.toString(16).padStart(2, "0")).join("")}`;
   };
 
-  void setTitleBarColors(readColor("--card"), readColor("--card-foreground")).catch((error) => {
-    console.warn("Could not update the title bar colors:", error);
-  });
+  void setTitleBarColors(readColor("--card"), readColor("--card-foreground"), theme).catch(
+    (error) => {
+      console.warn("Could not update the title bar colors:", error);
+    },
+  );
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -48,19 +51,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
     const forcedColors = window.matchMedia("(forced-colors: active)");
+    const applyTitleBarColors = () => syncTitleBarColors(theme);
     const applyTheme = () => {
       document.documentElement.classList.toggle(
         "dark",
         theme === "dark" || (theme === "system" && systemTheme.matches),
       );
-      syncTitleBarColors();
+      applyTitleBarColors();
     };
     applyTheme();
     systemTheme.addEventListener("change", applyTheme);
-    forcedColors.addEventListener("change", syncTitleBarColors);
+    forcedColors.addEventListener("change", applyTitleBarColors);
     return () => {
       systemTheme.removeEventListener("change", applyTheme);
-      forcedColors.removeEventListener("change", syncTitleBarColors);
+      forcedColors.removeEventListener("change", applyTitleBarColors);
     };
   }, [theme]);
 

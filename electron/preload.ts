@@ -15,8 +15,8 @@ const api: DesktopApi = {
 };
 
 if (process.platform === "win32" || process.platform === "linux") {
-  api.setTitleBarColors = (background, foreground) =>
-    ipcRenderer.invoke(desktopChannels.setTitleBarColors, background, foreground);
+  api.setTitleBarColors = (background, foreground, theme) =>
+    ipcRenderer.invoke(desktopChannels.setTitleBarColors, background, foreground, theme);
 }
 
 contextBridge.exposeInMainWorld("qspira", api);

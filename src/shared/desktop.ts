@@ -11,8 +11,10 @@ export type DesktopQspFile = {
   folder: DesktopFolder;
 };
 
+export type Theme = "system" | "light" | "dark";
+
 export type DesktopApi = {
-  setTitleBarColors?: (background: string, foreground: string) => Promise<void>;
+  setTitleBarColors?: (background: string, foreground: string, theme: Theme) => Promise<void>;
   getSaveDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
   pickQspFile: () => Promise<DesktopQspFile | null>;

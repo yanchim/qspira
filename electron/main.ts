@@ -71,7 +71,7 @@ function registerTitleBarHandler() {
 
   ipcMain.handle(
     desktopChannels.setTitleBarColors,
-    (event, background: unknown, foreground: unknown) => {
+    (event, background: unknown, foreground: unknown, theme: unknown) => {
       const window = validateSender(event);
       const colorPattern = /^#[0-9a-f]{6}$/i;
       if (
@@ -81,6 +81,14 @@ function registerTitleBarHandler() {
         !colorPattern.test(foreground)
       ) {
         throw new TypeError("Expected sRGB title bar colors.");
+      }
+      if (theme !== "system" && theme !== "light" && theme !== "dark") {
+        throw new TypeError("Expected a supported theme.");
+      }
+
+      if (process.platform === "win32" && nativeTheme.themeSource !== theme) {
+        // Windows draws caption button hover states using Electron's native theme.
+        nativeTheme.themeSource = theme;
       }
 
       const forcedColors = process.platform === "win32" && nativeTheme.inForcedColorsMode;
@@ -173,7 +181,10 @@ function createWindow() {
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"
       ? { titleBarOverlay: true, trafficLightPosition: { x: 14, y: 15 } }
-      : { titleBarOverlay: { height: 44 } }),
+      : {
+          // Leave room below the Windows controls for the toolbar's divider.
+          titleBarOverlay: { height: process.platform === "win32" ? 43 : 44 },
+        }),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
