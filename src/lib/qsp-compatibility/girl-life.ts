@@ -3,7 +3,7 @@ import { resourcePath } from "../qsp-resource-path.ts";
 import type { ResourcePaths } from "../qsp-resources.ts";
 import { plainText } from "../qsp-text.ts";
 import { readGirlLifeCart } from "./girl-life-cart.ts";
-import { readGirlLifeOverview } from "./girl-life-overview.ts";
+import { findGirlLifePortraitHeading, readGirlLifeOverview } from "./girl-life-overview.ts";
 import type { QspCompatibility } from "./index.ts";
 
 const blankPreview = "images/pc/items/blank.jpg";
@@ -18,6 +18,7 @@ export function matchesGirlLife(name: string, paths: ResourcePaths): boolean {
 /** Girl Life conventions are kept out of the general QSP renderer. */
 export const girlLife = {
   readOverview: readGirlLifeOverview,
+  portraitHeading: findGirlLifePortraitHeading,
   readCart: readGirlLifeCart,
   preferredEngine: "legacy",
   readPalette(api) {

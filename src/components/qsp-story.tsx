@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { CardContent } from "@/components/ui/card";
 import {
   Empty,
@@ -10,17 +11,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 export function QspStory({
   children,
   empty,
-  viewSrc,
   backgroundSrc,
 }: {
   children: ReactNode;
   empty: boolean;
-  viewSrc?: string;
   backgroundSrc?: string;
 }) {
   return (
@@ -29,12 +27,10 @@ export function QspStory({
       style={backgroundSrc ? { backgroundImage: `url("${backgroundSrc}")` } : undefined}
       aria-label="Story"
     >
-      <ScrollArea
+      <QspScrollArea
         className="flex min-h-0 flex-auto flex-col lg:flex-1"
-        viewportProps={{
-          "aria-label": "Story content",
-          className: "flex h-auto min-h-0 flex-auto flex-col lg:h-full",
-        }}
+        label="Story content"
+        viewportClassName="flex h-auto min-h-0 flex-auto flex-col lg:h-full"
       >
         <CardContent
           className={cn(
@@ -42,16 +38,9 @@ export function QspStory({
             empty && "flex flex-col",
           )}
         >
-          {viewSrc && (
-            <img
-              className="mx-auto mb-5 max-h-[45vh] max-w-full object-contain"
-              src={viewSrc}
-              alt="Game illustration"
-            />
-          )}
           {children}
         </CardContent>
-      </ScrollArea>
+      </QspScrollArea>
     </section>
   );
 }

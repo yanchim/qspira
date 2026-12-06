@@ -1,5 +1,6 @@
 import { QspDialog } from "@/components/qsp-dialog";
 import { QspGamePicker } from "@/components/qsp-game-picker";
+import { QspImagePreview } from "@/components/qsp-image-preview";
 import { QspSaveManager } from "@/components/qsp-saves/qsp-save-manager";
 import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
@@ -34,6 +35,7 @@ function App() {
     closeSaveManager,
     setPendingGame,
   } = player;
+  const { inlineImage, previewSrc } = player.sceneView;
 
   return (
     <main className="player flex h-dvh min-h-[480px] flex-col overflow-hidden bg-background text-foreground">
@@ -65,7 +67,7 @@ function App() {
         viewportClassName="[&>*]:min-h-full"
       >
         {fileName ? (
-          <QspWorkspace player={player} />
+          <QspWorkspace player={player} inlineImage={inlineImage} />
         ) : (
           <QspStory empty>
             <QspStoryEmpty
@@ -75,6 +77,13 @@ function App() {
           </QspStory>
         )}
       </QspScrollArea>
+      {previewSrc && (
+        <QspImagePreview
+          src={previewSrc}
+          onClose={player.closeView}
+          suspended={Boolean(dialog || saveManagers.length || pendingSelection)}
+        />
+      )}
       {saveSession &&
         saveManagers.map((request, index) => (
           <QspSaveManager

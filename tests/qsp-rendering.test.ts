@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
 import { genericCompatibility } from "../src/lib/qsp-compatibility/index.ts";
+import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
 import { vite, window } from "./helpers/player-environment.ts";
 
@@ -14,7 +15,10 @@ const { QspWorkspace } = await vite.ssrLoadModule("/src/components/qsp-workspace
 const { SoundSettingsProvider } = await vite.ssrLoadModule(
   "/src/components/sound-settings-provider.tsx",
 );
-function workspace(overrides: Record<string, unknown>) {
+function workspace(
+  overrides: Record<string, unknown>,
+  inlineImage?: { heading: HTMLTableCellElement; src: string },
+) {
   const player = {
     main: "Story",
     stats: "",
@@ -30,7 +34,11 @@ function workspace(overrides: Record<string, unknown>) {
   };
   return new window.DOMParser().parseFromString(
     renderToStaticMarkup(
-      createElement(SoundSettingsProvider, null, createElement(QspWorkspace, { player })),
+      createElement(
+        SoundSettingsProvider,
+        null,
+        createElement(QspWorkspace, { player, inlineImage }),
+      ),
     ),
     "text/html",
   );
@@ -167,6 +175,52 @@ function overviewSetting(label: string, value: string, statement: string, column
   return `<td colspan="${columns}"><a href="exec:${statement} &amp; gt 'intro_overview'"><table>
     <tr><td><b>${label}</b></td></tr><tr><td>${value}</td></tr></table></a></td>`;
 }
+
+test("Quick Start keeps one expandable portrait in its overview heading with either table renderer", () => {
+  const settings = overviewTable(
+    `<tr>${overviewSetting("Umbrella", "No", "umbrella = 1 - umbrella")}</tr>`,
+  );
+  const character = settings.replace("Advanced Options", "Character Overview");
+  assert.equal(girlLife.portraitHeading(parseQspMarkup(settings).body), undefined);
+  for (const main of [
+    character,
+    character.replace("</table></a>", "</table></a> Additional text"),
+  ]) {
+    const heading = girlLife.portraitHeading(parseQspMarkup(main).body);
+    assert.ok(heading);
+    const story = workspace({ main }, { heading, src: "blob:portrait" });
+    const portrait = story.querySelectorAll('button[aria-label="Enlarge character portrait"]');
+    assert.equal(portrait.length, 1);
+    assert.equal(portrait[0].querySelector("img")?.getAttribute("src"), "blob:portrait");
+    assert.match(portrait[0].parentElement!.textContent, /Character Overview/);
+    assert.equal(story.querySelector('[role="dialog"]'), null);
+  }
+});
+
+test("leaving the overview consumes only that VIEW, even when the portrait arrives late", async () => {
+  const { useQspSceneView } = await vite.ssrLoadModule("/src/hooks/use-qsp-scene-view.ts");
+  let scene!: ReturnType<typeof import("../src/hooks/use-qsp-scene-view.ts").useQspSceneView>;
+  function Player({ story, src }: { story: string; src?: string }) {
+    scene = useQspSceneView(girlLife, story, true, () => src);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const overview = overviewTable("").replace("Advanced Options", "Character Overview");
+  try {
+    await act(() => root.render(createElement(Player, { story: overview })));
+    await act(() => scene.show("portrait.jpg", "script"));
+    await act(() => root.render(createElement(Player, { story: "Themes", src: "blob:portrait" })));
+    assert.equal(scene.previewSrc, undefined);
+    await act(() => scene.show("portrait.jpg", "script"));
+    assert.equal(scene.previewSrc, "blob:portrait");
+    await act(() => scene.show("portrait.jpg", "save"));
+    assert.equal(scene.previewSrc, undefined);
+    await act(() => root.render(createElement(Player, { story: overview, src: "blob:portrait" })));
+    assert.equal(scene.inlineImage?.src, "blob:portrait");
+  } finally {
+    await act(() => root.unmount());
+  }
+});
 
 test("Girl Life overview keeps authored switch state and fields following a closed section", () => {
   const main = overviewTable(

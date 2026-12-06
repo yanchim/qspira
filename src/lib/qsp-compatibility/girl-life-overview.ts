@@ -19,6 +19,16 @@ function overviewAction(node?: Element): string | undefined {
   if (code && /\bgt\s+(['"])intro_overview\1\s*$/i.test(code)) return code;
 }
 
+/** Girl Life displays the portrait with VIEW while redrawing this page. */
+export function findGirlLifePortraitHeading(body: HTMLElement): HTMLTableCellElement | undefined {
+  const headings = body.querySelectorAll<HTMLTableCellElement>(
+    'table > tbody > tr:first-child > td[colspan="12"]',
+  );
+  return Array.from(headings).find(
+    (heading) => heading.querySelector("b, strong")?.textContent.trim() === "Character Overview",
+  );
+}
+
 function readField(cell: HTMLTableCellElement, fullWidth: boolean): OverviewField | undefined {
   const outer = onlyElement(cell);
   const table = outer?.tagName === "A" ? onlyElement(outer) : outer;

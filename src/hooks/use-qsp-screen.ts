@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useQspSceneView } from "@/hooks/use-qsp-scene-view";
 import { qspCompatibility, type QspCompatibility } from "@/lib/qsp-compatibility";
-import type { QspListItem } from "@/lib/qsp-engine/contracts";
+import { QspPanel, type QspListItem } from "@/lib/qsp-engine/contracts";
 import { sameQspPalette, type QspPalette } from "@/lib/qsp-palette";
 import type { QspPlayerRuntime } from "@/lib/qsp-player-runtime";
 
@@ -14,7 +15,13 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
   const [htmlEnabled, setHtmlEnabled] = useState(false);
   const [backgroundPath, setBackgroundPath] = useState("");
   const [palette, setPalette] = useState<QspPalette>();
-  const [viewPath, setViewPath] = useState("");
+  const sceneView = useQspSceneView(
+    compatibility,
+    htmlEnabled && visible[QspPanel.MAIN] !== false ? main : "",
+    visible[QspPanel.VIEW] !== false,
+    runtime.resolveResource,
+  );
+  const closeView = sceneView.close;
   const applyPalette = useCallback((next: QspPalette) => {
     setPalette((previous) => (sameQspPalette(previous, next) ? previous : next));
   }, []);
@@ -40,7 +47,7 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
       visible,
       htmlEnabled,
       palette,
-      viewSrc: runtime.resolveResource(viewPath),
+      sceneView,
       backgroundSrc: runtime.resolveResource(backgroundPath),
     },
     events: {
@@ -48,7 +55,7 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
       stats: setStats,
       actions: setActions,
       objects: setObjects,
-      view: setViewPath,
+      view: sceneView.show,
       panel(panel: number, shown: boolean) {
         setVisible((value) => ({ ...value, [panel]: shown }));
       },
@@ -69,7 +76,7 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
       setHtmlEnabled(false);
       setBackgroundPath("");
       setPalette(undefined);
-      setViewPath("");
+      closeView();
     },
   };
 }

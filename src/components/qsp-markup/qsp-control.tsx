@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { QspPortraitHeading } from "@/components/qsp-image-preview";
 import {
   Accordion,
   AccordionContent,
@@ -17,6 +18,7 @@ export function renderQspControlTable(
   key: number,
   execute: (code: string) => void,
   renderChild: (node: Node, key: number) => ReactNode,
+  portraitSrc?: string,
 ) {
   const children: ReactNode[] = [];
   const grid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3";
@@ -113,11 +115,16 @@ export function renderQspControlTable(
     }
   }
   finishSection();
+  const heading = overview.header.map(renderChild);
 
   return (
     <div key={key} className={grid + " my-5 text-left"}>
       <div className="col-span-full rounded-lg bg-muted px-4 py-3 text-foreground [&_b]:text-lg [&_small]:block">
-        {overview.header.map(renderChild)}
+        {portraitSrc ? (
+          <QspPortraitHeading src={portraitSrc}>{heading}</QspPortraitHeading>
+        ) : (
+          heading
+        )}
       </div>
       {children}
     </div>

@@ -278,6 +278,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     resourcePaths,
     gameReady,
     phase,
+    closeView: screen.sceneView.close,
     modPicker: currentModPicker(),
     dialog,
     saveSession,
