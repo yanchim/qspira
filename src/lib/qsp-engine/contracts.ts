@@ -17,6 +17,7 @@ export type QspErrorData = {
   lineSrc: string;
 };
 export type QspScalar<Name extends string> = Name extends `$${string}` ? string : number;
+export type QspViewOrigin = "script" | "save";
 
 export type QspEvents = {
   main_changed: (text: string, isNewDesc?: boolean) => void;
@@ -32,7 +33,7 @@ export type QspEvents = {
   version: (type: string, respond: (text: string) => void) => void;
   wait: (ms: number, complete: () => void) => void;
   timer: (ms: number) => void;
-  view: (path: string) => void;
+  view: (path: string, origin: QspViewOrigin) => void;
   open_game: (path: string, isNewGame: boolean, complete: () => void) => void;
   save_game: (path: string, complete: () => void) => void;
   load_save: (path: string, complete: () => void) => void;
@@ -59,8 +60,8 @@ export interface QspEngine {
   selectObject(index: number): Promise<void>;
   execCode(code: string): Promise<void>;
   execCounter(): Promise<void>;
-  updateUserInput(text: string): Promise<void>;
-  execLoc(name: string): Promise<void>;
+  setInputText(text: string): Promise<void>;
+  submitInput(text: string): Promise<void>;
   whenIdle(): Promise<void>;
   dispose(): void;
 }

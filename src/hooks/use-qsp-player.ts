@@ -443,26 +443,23 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     });
   }
   function submitInput() {
-    runOperation(async (api) => {
-      await api.updateUserInput(userInput);
-      const location = api.readVariable("$usercom");
-      if (location && engineRef.current === api) await api.execLoc(location);
-    });
+    runOperation((api) => api.submitInput(userInput));
   }
-  function updateInput(value: string) {
+
+  async function updateInput(value: string) {
     setUserInput(value);
     const revision = ++inputRevisionRef.current;
     const api = engineRef.current;
     if (!api) return;
-    void api
-      .whenIdle()
-      .then(() => {
-        if (engineRef.current === api && revision === inputRevisionRef.current)
-          return api.updateUserInput(value);
-      })
-      .catch((error: unknown) => {
-        if (engineRef.current === api) setStatus(`Could not update input: ${String(error)}`);
-      });
+    try {
+      while (api.busy) {
+        await api.whenIdle();
+        if (engineRef.current !== api || revision !== inputRevisionRef.current) return;
+      }
+      await api.setInputText(value);
+    } catch (error) {
+      if (engineRef.current === api) setStatus(`Could not update input: ${String(error)}`);
+    }
   }
 
   return {

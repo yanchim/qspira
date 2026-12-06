@@ -1,14 +1,19 @@
 import type { QspAudio } from "./qsp-audio";
 import type { QspCommandFeedback } from "./qsp-command-feedback";
 import type { QspPrompt } from "./qsp-dialog";
-import type { QspEngine, QspErrorData, QspListItem } from "./qsp-engine/contracts.ts";
-import type { ResourceFile } from "./qsp-resources";
+import type {
+  QspEngine,
+  QspErrorData,
+  QspListItem,
+  QspViewOrigin,
+} from "./qsp-engine/contracts.ts";
+import type { FindResource, ResourceFile } from "./qsp-resources";
 import type { QspScheduler } from "./qsp-scheduler";
 import { formatQspError } from "./qsp-startup";
 import { plainText } from "./qsp-text";
 import type { QspWorldSession } from "./qsp-world-session";
 
-type Events = {
+export type QspEventSink = {
   main(text: string): void;
   stats(text: string): void;
   actions(items: QspListItem[]): void;
@@ -19,7 +24,7 @@ type Events = {
   status(text: string): void;
   dialog(prompt: QspPrompt, callback: (value?: string | number) => void): void;
   consumeConsole(): boolean;
-  view(path: string): void;
+  view(path: string, origin: QspViewOrigin): void;
 };
 
 /** Translates engine callbacks into platform services and UI-independent events. */
@@ -41,8 +46,8 @@ export function bindQspEvents({
   world: QspWorldSession;
   current: () => boolean;
   readResource: (file: ResourceFile) => Promise<ArrayBuffer>;
-  findResource?: (root: string, key: string) => Promise<string | null>;
-  events: Events;
+  findResource?: FindResource;
+  events: QspEventSink;
 }) {
   const { resources } = world;
   const updateHtml = () => {
@@ -120,26 +125,30 @@ export function bindQspEvents({
   });
   api.on("wait", (ms, complete) => scheduler.wait(ms, command.suspend(complete)));
   api.on("timer", (ms) => scheduler.setTimer(ms));
-  api.on("view", (path) => {
+  api.on("view", (path, origin) => {
     resources.prepare(path);
-    events.view(path);
+    events.view(path, origin);
   });
   api.on("is_play", (path, respond) => {
     respond(audio.isPlaying(resources.key(path)));
   });
   api.on("play_file", (path, volume, ready) => {
     const key = resources.key(path);
-    resources.prepare(path);
-    const src = resources.resolve(path);
-    if (!src) {
-      events.status(`Audio file not found: ${path}`);
+    const source = resources.paths;
+    function play(src: string | undefined) {
+      if (!current()) return;
+      if (resources.paths === source) {
+        if (src) {
+          void audio.play(key, src, volume).catch((error) => {
+            if (current()) events.status(`Could not play audio: ${String(error)}`);
+          });
+        } else events.status(`Audio file not found: ${path}`);
+      }
       ready();
-      return;
     }
-    void audio.play(key, src, volume).catch((error) => {
-      if (current()) events.status(`Could not play audio: ${String(error)}`);
-    });
-    ready();
+    const src = resources.prepare(path);
+    if (src instanceof Promise) void src.then(play);
+    else play(src);
   });
   api.on("close_file", (path, ready) => {
     const key = resources.key(path);
@@ -172,7 +181,10 @@ export function bindQspEvents({
         }
         const data = await readResource(file);
         if (!current()) return;
-        if (!isNewGame) return api.openGame(data, false);
+        if (!isNewGame) {
+          resources.libraryLoaded();
+          return api.openGame(data, false);
+        }
         const name = typeof file === "string" ? file.split(/[\\/]/).at(-1)! : file.name;
         return world.open(name, data, path, source);
       })

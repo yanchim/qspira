@@ -9,6 +9,7 @@ import {
   QspPanel,
   type EngineId,
   type QspErrorData,
+  type QspViewOrigin,
 } from "../src/lib/qsp-engine/contracts.ts";
 import { openQspWorld, restartQspGame } from "../src/lib/qsp-startup.ts";
 
@@ -16,26 +17,31 @@ import { openQspWorld, restartQspGame } from "../src/lib/qsp-startup.ts";
 const bytes = await readFile(new URL("./fixtures/engine-smoke.qsp", import.meta.url));
 const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 
+async function smokeEngine(id: EngineId) {
+  const name = id === "legacy" ? "@qsp/engine-legacy" : "@qsp/engine-modern";
+  const { initQspEngine } = await import(name);
+  const wasm = await readFile(new URL(import.meta.resolve(`${name}/qsp-engine.wasm`)));
+  const create = async () => {
+    const engine = await initQspEngine(wasm);
+    return {
+      raw: engine as RawQspEngine,
+      cleanup: () => (id === "legacy" ? engine._cleanup() : engine.dispose()),
+    };
+  };
+  const { raw, cleanup } = await create();
+  return adaptQspEngine(raw, id, cleanup, undefined, undefined, create);
+}
+
 for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
   test(`${id} real WASM: awaited prompts, WAIT, save callbacks, load callbacks, panel IDs`, async (context) => {
     // The legacy SDK logs every event in Node; assertions cover its event output.
     context.mock.method(console, "log", () => {});
-    const name = id === "legacy" ? "@qsp/engine-legacy" : "@qsp/engine-modern";
-    const { initQspEngine } = await import(name);
-    const wasm = await readFile(new URL(import.meta.resolve(`${name}/qsp-engine.wasm`)));
-    const create = async () => {
-      const engine = await initQspEngine(wasm);
-      return {
-        raw: engine as RawQspEngine,
-        cleanup: () => (id === "legacy" ? engine._cleanup() : engine.dispose()),
-      };
-    };
-    const { raw, cleanup } = await create();
-    const api = adaptQspEngine(raw, id, cleanup, undefined, undefined, create);
+    const api = await smokeEngine(id);
     const errors: QspErrorData[] = [];
     let main = "",
       saved: ArrayBuffer | null = null;
     const panels = new Map<number, boolean>();
+    const images: [string, QspViewOrigin][] = [];
     api.on("main_changed", (text) => {
       main = text;
     });
@@ -45,6 +51,7 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
     api.on("panel_visibility", (panel, shown) => {
       panels.set(panel, shown);
     });
+    api.on("view", (path, origin) => images.push([path, origin]));
     api.on("version", (_kind, respond) => respond("Qspira"));
     api.on("close_file", (_path, ready) => ready());
     const libraries: string[] = [];
@@ -95,7 +102,8 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
       assert.equal(api.readVariable("$capacity"), accepted);
       await choose(1);
       assert.match(main, /Wait complete/);
-      await api.execCode("inclib 'fixture.qsp' & marker = 7");
+      await api.execCode("inclib 'fixture.qsp' & view 'saved-image.jpg' & marker = 7");
+      assert.deepEqual(images.at(-1), ["saved-image.jpg", "script"]);
       await choose(2);
       assert(saved && saved.byteLength > 0);
       for (let i = 0; i < 2; i++) {
@@ -104,6 +112,7 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
         assert.equal(loadError, undefined);
         assert.equal(api.readVariable("marker"), 7);
         assert.doesNotMatch(main, /Named load finished/);
+        assert.deepEqual(images.at(-1), ["saved-image.jpg", "save"]);
       }
       assert.deepEqual(libraries, ["fixture.qsp", "fixture.qsp", "fixture.qsp"]);
       assert.match(main, /Hello Ada/);
@@ -120,8 +129,72 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
       assert.ok(loadError instanceof Error && /rejected this save file/.test(loadError.message));
       assert.equal(api.readVariable("marker"), 8);
       assert.equal(api.busy, false);
+      await api.execCode("view 'new-image.jpg'");
+      assert.deepEqual(images.at(-1), ["new-image.jpg", "script"]);
+
+      await api.execCode("view");
+      const withoutImage = await api.saveGame();
+      assert.ok(withoutImage);
+      await api.execCode("view 'transient-image.jpg'");
+      await api.loadSave(withoutImage);
+      assert.deepEqual(images.at(-1), ["", "save"]);
     } finally {
       api.dispose();
     }
+  });
+
+  test(`${id} real WASM: draft text is readable and only submission dispatches USERCOM`, async (t) => {
+    t.mock.method(console, "log", () => {});
+    const api = await smokeEngine(id);
+    t.after(() => api.dispose());
+    const errors: QspErrorData[] = [];
+    api.on("error", (error) => errors.push(error));
+    api.on("close_file", (_path, done) => done());
+    await openQspWorld(api, data);
+    await restartQspGame(api);
+
+    await api.setInputText("🍐");
+    await api.execCode("$draft = $usrtxt & size = arrsize('usercom')");
+    assert.equal(api.readVariable("$draft"), "🍐");
+    assert.equal(api.readVariable("size"), 0);
+
+    await api.execCode(
+      "$usercom['first'] = 'tick' & $usercom['second'] = 'tick' & usercom['extra'] = 42",
+    );
+    const text = "O'Brien <<ticks>> Ё";
+    const first = api.setInputText("O");
+    const last = api.setInputText(text);
+    const save = api.saveGame();
+    await Promise.all([first, last]);
+    await api.execCode("$draft = $user_text");
+    assert.equal(api.readVariable("$draft"), text);
+    assert.equal(api.readVariable("ticks"), 0);
+
+    const saved = await save;
+    assert.ok(saved);
+    await api.execCode("cmdclear & killvar 'usercom'");
+    await api.loadSave(saved);
+    await api.execCode("$draft = $usrtxt & size = arrsize('usercom')");
+    assert.equal(api.readVariable("$draft"), text);
+    assert.equal(api.readVariable("size"), 3);
+    assert.equal(api.readVariableByKey("$usercom", "first"), "tick");
+    assert.equal(api.readVariableByKey("$usercom", "second"), "tick");
+    assert.equal(api.readVariableByKey("usercom", "extra"), 42);
+    await api.submitInput(text);
+    assert.equal(api.readVariable("ticks"), 2);
+    await api.setInputText("");
+    assert.equal(api.readVariable("ticks"), 2);
+    await api.submitInput("");
+    assert.equal(api.readVariable("ticks"), 4);
+    await api.execCode("$usercom[0] = {tick}");
+    await api.setInputText("draft");
+    assert.equal(api.readVariable("ticks"), 4);
+    await api.submitInput("draft");
+    assert.equal(api.readVariable("ticks"), 6);
+    await api.execCode("usercom[0] = 71");
+    await api.setInputText("another draft");
+    assert.equal(api.readVariable("usercom"), 71);
+    assert.equal(api.readVariable("ticks"), 6);
+    assert.deepEqual(errors, []);
   });
 }

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { adaptQspEngine, type RawQspEngine } from "../src/lib/qsp-engine/adapter.ts";
+import {
+  adaptQspEngine,
+  type QspInstance,
+  type RawQspEngine,
+} from "../src/lib/qsp-engine/adapter.ts";
 import { QspPanel, type QspEvents } from "../src/lib/qsp-engine/contracts.ts";
 import { selectEngine } from "../src/lib/qsp-engine/selection.ts";
 
-function setup(
-  id: "legacy" | "modern" = "modern",
-  onTrap?: (error: WebAssembly.RuntimeError) => void,
-) {
+function mockEngine(id: "legacy" | "modern") {
   const handlers = new Map<keyof QspEvents, (...args: unknown[]) => void>();
-  let cleanups = 0;
   const reads: string[] = [];
   const raw: RawQspEngine = {
     on: (event, listener) => {
@@ -20,6 +20,7 @@ function setup(
       handlers.delete(event);
     },
     version: () => (id === "legacy" ? "5.9.0" : "5.9.6"),
+    readVariableSize: () => 0,
     readVariable: (name) => {
       reads.push(name);
       return name.startsWith("$") ? "text" : 42;
@@ -38,8 +39,17 @@ function setup(
     execCode: () => {},
     execCounter: () => {},
     updateUserInput: () => {},
-    execLoc: () => {},
   };
+  return { raw, handlers, reads };
+}
+
+function setup(
+  id: "legacy" | "modern" = "modern",
+  onTrap?: (error: WebAssembly.RuntimeError) => void,
+  createInstance?: () => Promise<QspInstance>,
+) {
+  const { raw, handlers, reads } = mockEngine(id);
+  let cleanups = 0;
   const api = adaptQspEngine(
     raw,
     id,
@@ -48,6 +58,7 @@ function setup(
     },
     undefined,
     onTrap,
+    createInstance,
   );
   return { raw, api, handlers, reads, cleanups: () => cleanups };
 }
@@ -162,7 +173,27 @@ test("validation errors reject a restore while errors after the saved timer belo
     handlers.get("error")?.(error);
   };
   await api.loadSave(data);
-  assert.equal(handlers.size, 0);
+  assert.equal(handlers.has("timer"), false);
+  assert.equal(handlers.has("error"), false);
+  api.dispose();
+});
+
+test("only the saved VIEW callback is marked as restored", async () => {
+  const { raw, api, handlers } = setup();
+  const views: Parameters<QspEvents["view"]>[] = [];
+  api.on("view", (...details) => views.push(details));
+  raw.loadSave = () => {
+    handlers.get("timer")?.(0);
+    handlers.get("view")?.("saved.jpg");
+    handlers.get("view")?.("from-ongload.jpg");
+  };
+  await api.loadSave(new ArrayBuffer(8));
+  handlers.get("view")?.("clicked.jpg");
+  assert.deepEqual(views, [
+    ["saved.jpg", "save"],
+    ["from-ongload.jpg", "script"],
+    ["clicked.jpg", "script"],
+  ]);
   api.dispose();
 });
 
@@ -174,18 +205,72 @@ test("disposal cancels outstanding operations and suppresses stale engine events
   api.on("main_changed", () => {
     updated = true;
   });
+  const staleEvent = handlers.get("main_changed")!;
   const pending = api.execCode("wait 10");
   const rejected = assert.rejects(pending, /session has ended/);
   api.dispose();
   api.dispose();
   await rejected;
-  handlers.get("main_changed")!("late");
+  assert.equal(handlers.has("main_changed"), false);
+  staleEvent("late");
   command.resolve();
   await api.whenIdle();
   assert.equal(updated, false);
   assert.equal(cleanups(), 1);
   assert.equal(api.busy, false);
 });
+
+for (const id of ["legacy", "modern"] as const) {
+  test(`${id} script restores isolate instance events and restore the original bindings on failure`, async () => {
+    const replacement = mockEngine(id);
+    const rejected = mockEngine(id);
+    let rejectedCleanups = 0;
+    let replacementCleanups = 0;
+    const candidates = [
+      { raw: rejected.raw, cleanup: () => rejectedCleanups++ },
+      { raw: replacement.raw, cleanup: () => replacementCleanups++ },
+    ];
+    const { api, raw, handlers } = setup(id, undefined, async () => candidates.shift()!);
+    const outputs: string[] = [];
+    const bytes = new ArrayBuffer(8);
+    let restoreError: unknown;
+    rejected.raw.loadSave = () => rejected.handlers.get("error")?.({ description: "Bad save" });
+    replacement.raw.loadSave = () => {
+      replacement.handlers.get("timer")?.(0);
+      replacement.handlers.get("main_changed")?.("Restored world");
+    };
+    api.on("main_changed", (text) => outputs.push(text));
+    api.on("load_save", (_path, done) => {
+      void api.loadSave(bytes).then(done, (error: unknown) => {
+        restoreError = error;
+        done();
+      });
+    });
+    raw.execCode = () =>
+      new Promise<void>((resolve) => handlers.get("load_save")?.("quick.sav", resolve));
+
+    try {
+      await api.openGame(bytes, true);
+      const beforeRollback = handlers.get("main_changed")!;
+      await api.execCode("opengame 'quick.sav'");
+      assert.match(String(restoreError), /rejected this save file/);
+      assert.equal(rejectedCleanups, 1);
+      beforeRollback("Stale pre-rollback callback");
+      handlers.get("main_changed")?.("Original world");
+
+      const beforeRestore = handlers.get("main_changed")!;
+      await api.execCode("opengame 'quick.sav'");
+      assert.equal(handlers.has("main_changed"), false);
+      beforeRestore("Stale retired world callback");
+      replacement.handlers.get("main_changed")?.("Still restored");
+      assert.deepEqual(outputs, ["Original world", "Restored world", "Still restored"]);
+      assert.equal(api.busy, false);
+    } finally {
+      api.dispose();
+    }
+    assert.equal(replacementCleanups, 1);
+  });
+}
 
 test("legacy prompts delay completion, and nested save callbacks can reenter the suspended engine", async () => {
   const { api, raw, handlers } = setup("legacy");
