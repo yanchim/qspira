@@ -5,3 +5,7 @@ export type QspPrompt =
   | { kind: "input"; text: string; engine: EngineId }
   | { kind: "menu"; items: QspListItem[]; html: boolean };
 export type QspDialogRequest = QspPrompt & { id: number };
+
+export type QspModPicker =
+  | { browse: () => Promise<string | null> }
+  | { directory: string; names: string[] };

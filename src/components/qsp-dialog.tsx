@@ -2,6 +2,7 @@ import { useId, useState, type ComponentProps } from "react";
 
 import { QspListLabel } from "@/components/qsp-list-label";
 import { QspMarkup } from "@/components/qsp-markup/qsp-markup";
+import { QspModBrowse } from "@/components/qsp-mod-browse";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,20 +14,22 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { QspDialogRequest } from "@/lib/qsp-dialog";
+import type { QspDialogRequest, QspModPicker } from "@/lib/qsp-dialog";
 import { inputLimits, inputLength } from "@/lib/qsp-engine/contracts";
 
 export function QspDialog({
   request,
   onResolve,
   markup,
+  modPicker,
 }: {
   request: QspDialogRequest;
   markup: Pick<
     ComponentProps<typeof QspMarkup>,
-    "resolveResource" | "execute" | "palette" | "compatibility"
+    "resolveResource" | "resourcePaths" | "execute" | "palette" | "compatibility"
   >;
   onResolve: (value?: string | number) => void;
+  modPicker?: QspModPicker;
 }) {
   const [value, setValue] = useState("");
   const errorId = useId();
@@ -44,7 +47,9 @@ export function QspDialog({
             {request.kind === "message"
               ? "Game message"
               : request.kind === "input"
-                ? "Game input"
+                ? modPicker
+                  ? "Install mod"
+                  : "Game input"
                 : "Choose an option"}
           </DialogTitle>
           {request.kind === "message" && (
@@ -66,7 +71,7 @@ export function QspDialog({
           >
             <Field data-invalid={tooLong || undefined}>
               <Input
-                aria-label="Response"
+                aria-label={modPicker ? "Mod name" : "Response"}
                 aria-invalid={tooLong || undefined}
                 aria-describedby={tooLong ? errorId : undefined}
                 value={value}
@@ -82,12 +87,22 @@ export function QspDialog({
                 </FieldError>
               )}
             </Field>
+            {modPicker && (
+              <QspModBrowse
+                picker={modPicker}
+                onPick={(name) => {
+                  if (inputLength(request.engine, name) > inputLimits[request.engine])
+                    setValue(name);
+                  else onResolve(name);
+                }}
+              />
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onResolve()}>
                 Cancel
               </Button>
               <Button type="submit" disabled={tooLong}>
-                Continue
+                {modPicker ? "Install" : "Continue"}
               </Button>
             </DialogFooter>
           </form>

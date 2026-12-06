@@ -1,6 +1,7 @@
 import { colorKey, readQspPalette } from "../qsp-palette.ts";
 import { resourcePath } from "../qsp-resource-path.ts";
 import type { ResourcePaths } from "../qsp-resources.ts";
+import { plainText } from "../qsp-text.ts";
 import { readGirlLifeCart } from "./girl-life-cart.ts";
 import { readGirlLifeOverview } from "./girl-life-overview.ts";
 import type { QspCompatibility } from "./index.ts";
@@ -46,4 +47,6 @@ export const girlLife = {
     return normalized.startsWith("images/pc/items/") && !normalized.endsWith("/blank.jpg");
   },
   isConsoleObject: (label: string) => label.trim().toLowerCase() === "console",
+  modDirectory: (prompt: string) =>
+    /^input mod name(?:\s*\(|$)/i.test(plainText(prompt).trim()) ? "mod" : undefined,
 } satisfies QspCompatibility;

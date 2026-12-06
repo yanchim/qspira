@@ -43,6 +43,7 @@ export type QspCompatibility = {
   isEmptyPreview(path: string): boolean;
   isSelectionImage(path: string): boolean;
   isConsoleObject(label: string): boolean;
+  modDirectory?(prompt: string): string | undefined;
 };
 export const genericCompatibility: QspCompatibility = {
   preferredEngine: "modern",

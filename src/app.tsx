@@ -1,26 +1,13 @@
-import { FolderTree } from "lucide-react";
-
 import { QspDialog } from "@/components/qsp-dialog";
+import { QspGamePicker } from "@/components/qsp-game-picker";
 import { QspSaveManager } from "@/components/qsp-saves/qsp-save-manager";
+import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
 import { QspToolbar } from "@/components/qsp-toolbar";
 import { QspWorkspace } from "@/components/qsp-workspace";
 import { useSoundSettings } from "@/components/sound-settings-provider";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useQspPlayer } from "@/hooks/use-qsp-player";
-import { desktop } from "@/lib/desktop";
-
-const native = Boolean(desktop);
 
 function App() {
   const { gameAudioMuted } = useSoundSettings();
@@ -35,7 +22,7 @@ function App() {
     resourcePaths,
     gameReady,
     dialog,
-    pendingGame,
+    pendingSelection,
     saveSession,
     saveManagers,
     resourcesPickerRef,
@@ -46,7 +33,6 @@ function App() {
     openSaveManager,
     closeSaveManager,
     setPendingGame,
-    setStatus,
   } = player;
 
   return (
@@ -68,15 +54,15 @@ function App() {
           resourcesPickerRef,
           chooseStoryFolder,
           setPendingGame,
-          setStatus,
           openSaveManager,
         }}
       />
 
-      <ScrollArea
+      <QspScrollArea
         render={<Card />}
         className="m-3 min-h-0 flex-1 gap-0 py-0 lg:m-4"
-        viewportProps={{ "aria-label": "Player workspace", className: "[&>*]:min-h-full" }}
+        label="Player workspace"
+        viewportClassName="[&>*]:min-h-full"
       >
         {fileName ? (
           <QspWorkspace player={player} />
@@ -88,7 +74,7 @@ function App() {
             />
           </QspStory>
         )}
-      </ScrollArea>
+      </QspScrollArea>
       {saveSession &&
         saveManagers.map((request, index) => (
           <QspSaveManager
@@ -107,35 +93,24 @@ function App() {
         <QspDialog
           key={dialog.id}
           request={dialog}
-          onResolve={resolveDialog}
+          onResolve={(value) => resolveDialog(dialog.id, value)}
+          modPicker={player.modPicker}
           markup={{
             palette: player.palette,
             compatibility: player.compatibility,
             resolveResource: player.resolveResource,
+            resourcePaths,
             execute: player.executeMessageLink,
           }}
         />
       )}
-      {!native && pendingGame && (
-        <Dialog open onOpenChange={(open) => !open && setPendingGame(null)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Choose a resource folder</DialogTitle>
-              <DialogDescription>
-                Select the folder containing {pendingGame.name}. The story will start after its
-                resources are loaded.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setPendingGame(null)}>
-                Cancel
-              </Button>
-              <Button onClick={() => resourcesPickerRef.current?.click()}>
-                <FolderTree /> Choose folder
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+      {pendingSelection && (
+        <QspGamePicker
+          selection={pendingSelection}
+          onCancel={() => setPendingGame(null)}
+          onChooseFolder={() => resourcesPickerRef.current?.click()}
+          onChooseGame={player.chooseFolderGame}
+        />
       )}
     </main>
   );

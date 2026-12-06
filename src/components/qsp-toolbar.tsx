@@ -25,7 +25,6 @@ type Props = {
   resourcesPickerRef: RefObject<HTMLInputElement | null>;
   chooseStoryFolder: (files: FileList) => void;
   setPendingGame: (file: File) => void;
-  setStatus: (text: string) => void;
   openSaveManager: (mode: SaveMode) => void;
 };
 export function QspToolbar({
@@ -43,7 +42,6 @@ export function QspToolbar({
   resourcesPickerRef,
   chooseStoryFolder,
   setPendingGame,
-  setStatus,
   openSaveManager,
 }: Props) {
   return (
@@ -93,10 +91,7 @@ export function QspToolbar({
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 const input = event.currentTarget;
-                if (file) {
-                  setPendingGame(file);
-                  setStatus(`Select the resource folder for ${file.name}.`);
-                }
+                if (file) setPendingGame(file);
                 input.value = "";
               }}
             />

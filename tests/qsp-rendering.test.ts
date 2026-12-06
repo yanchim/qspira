@@ -1,50 +1,15 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
-import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { test } from "node:test";
 
-import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
 
-import { QspCommandFeedback } from "../src/lib/qsp-command-feedback.ts";
 import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
 import { genericCompatibility } from "../src/lib/qsp-compatibility/index.ts";
-import type { QspPrompt } from "../src/lib/qsp-dialog.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
-import { QspSaveSession } from "../src/lib/qsp-save-session.ts";
+import { vite, window } from "./helpers/player-environment.ts";
 
-const window = new Window();
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
-for (const key of [
-  "window",
-  "localStorage",
-  "document",
-  "DOMParser",
-  "Node",
-  "Element",
-  "HTMLElement",
-  "HTMLAnchorElement",
-  "HTMLTableElement",
-  "HTMLTableRowElement",
-  "HTMLTableCellElement",
-] as const)
-  Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
-
-// Use the same TSX modules and aliases as the player, without starting a web server.
-const vite = await createServer({
-  configFile: false,
-  resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
-  optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-});
-after(async () => {
-  await vite.close();
-  await window.happyDOM.close();
-});
 const { QspWorkspace } = await vite.ssrLoadModule("/src/components/qsp-workspace.tsx");
 const { SoundSettingsProvider } = await vite.ssrLoadModule(
   "/src/components/sound-settings-provider.tsx",
@@ -70,6 +35,14 @@ function workspace(overrides: Record<string, unknown>) {
     "text/html",
   );
 }
+
+test("only the Girl Life mod-name prompt is eligible for the file picker", () => {
+  const prompt = "input mod name (as for the example image above, input <b>isample</b>)";
+  assert.equal(girlLife.modDirectory(prompt), "mod");
+  assert.equal(genericCompatibility.modDirectory?.(prompt), undefined);
+  assert.equal(girlLife.modDirectory("Are you sure you want to delete this mod?"), undefined);
+  assert.equal(girlLife.modDirectory("Enter a new name"), undefined);
+});
 
 test("a closed status heading keeps subsequent mod actions in source order, including duplicates", () => {
   const link = "<a href=\"exec:gt 'mod_options'\">Mod options</a>";
@@ -322,227 +295,4 @@ test("video resources preserve source order and browser format selection", () =>
     ],
   );
   assert.match(workspace({ stats }).body.textContent, /Video file not found/);
-});
-
-test("engine callbacks preserve input mode and report missing restore libraries before resuming", async () => {
-  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
-  let html = 1;
-  const api = Object.assign(new EventEmitter(), { readVariable: () => html, id: "modern" });
-  const prompts: QspPrompt[] = [];
-  const warnings: string[] = [];
-  const feedback: unknown[] = [];
-  const command = new QspCommandFeedback((...result) => feedback.push(result));
-  bindQspEvents({
-    api,
-    world: {
-      resources: new QspResources(),
-      saves: { recordLoadWarning: (message: string) => warnings.push(message) },
-    },
-    command,
-    events: {
-      input: () => {},
-      consumeConsole: () => false,
-      dialog: (prompt: QspPrompt) => prompts.push(prompt),
-      status: () => {},
-    },
-  });
-  api.emit("input", "<center>Question?<br>Mother &amp; Mum<br><br>Other</center>", () => {});
-  html = 0;
-  api.emit("input", "Keep <name> &amp; <br> as written", () => {});
-  assert.deepEqual(prompts, [
-    { kind: "input", text: "Question?\nMother & Mum\n\nOther", engine: "modern" },
-    { kind: "input", text: "Keep <name> &amp; <br> as written", engine: "modern" },
-  ]);
-  let resumed = 0;
-  api.emit("open_game", "mod/test.qsp", false, () => {
-    assert.deepEqual(warnings, ["Library not found: mod/test.qsp"]);
-    resumed++;
-  });
-  assert.equal(resumed, 1);
-  assert.deepEqual(feedback, []);
-  command.run(() => api.emit("open_game", "missing.qsp", false, () => resumed++));
-  assert.equal(resumed, 2);
-  assert.deepEqual(feedback, [[false, "Library not found: missing.qsp"]]);
-});
-
-test("a library added after opening the game is found before the command resumes", async () => {
-  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
-  const events: string[] = [];
-  const bytes = new Uint8Array([1]).buffer;
-  const api = Object.assign(new EventEmitter(), {
-    openGame(data: ArrayBuffer, isNewGame: boolean) {
-      assert.equal(data, bytes);
-      assert.equal(isNewGame, false);
-      events.push("open");
-    },
-  });
-  const resources = new QspResources();
-  resources.replace([], "/game");
-  resources.enterWorld("Nested/story.qsp");
-  bindQspEvents({
-    api,
-    world: { resources },
-    command: new QspCommandFeedback(() => {}),
-    current: () => true,
-    async findResource(root: string, key: string) {
-      assert.equal(root, "/game");
-      assert.equal(key, "nested/mods/added.qsp");
-      events.push("find");
-      return "/game/Nested/Mods/Added.qsp";
-    },
-    async readResource(file: string) {
-      assert.equal(file, "/game/Nested/Mods/Added.qsp");
-      events.push("read");
-      return bytes;
-    },
-    events: { input: () => {}, status: (message: string) => assert.fail(message) },
-  });
-  const completion = Promise.withResolvers<void>();
-  api.emit("open_game", "Mods\\Added.qsp", false, () => {
-    events.push("resume");
-    completion.resolve();
-  });
-  await completion.promise;
-  assert.deepEqual(events, ["find", "read", "open", "resume"]);
-});
-
-test("console save and load storage errors report failure before resuming the engine", async () => {
-  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
-  const api = new EventEmitter();
-  const feedback: unknown[] = [];
-  const command = new QspCommandFeedback((...result) => feedback.push(result));
-  const unavailable = async () => {
-    throw new Error("Storage unavailable");
-  };
-  const saves = new QspSaveSession(
-    "game",
-    { readVariable: () => 0, saveGame: () => new Uint8Array([1]).buffer, loadSave: () => {} },
-    { get: unavailable, put: unavailable },
-    { status: () => {}, showManager: () => {} },
-  );
-  bindQspEvents({
-    api,
-    command,
-    world: { resources: new QspResources(), saves },
-    current: () => true,
-    events: { input: () => {} },
-  });
-  for (const event of ["save_game", "load_save"]) {
-    const completion = Promise.withResolvers<void>();
-    command.run(() => api.emit(event, "quick.sav", completion.resolve));
-    await completion.promise;
-  }
-  assert.deepEqual(feedback, [
-    [false, "Could not save game: Error: Storage unavailable"],
-    [false, "Could not load save: Error: Storage unavailable"],
-  ]);
-});
-
-test("choice shortcuts distinguish keypad digits from keypad navigation", async () => {
-  const { useQspShortcuts } = await vite.ssrLoadModule("/src/hooks/use-qsp-shortcuts.ts");
-  const choices: number[] = [];
-  function Player() {
-    useQspShortcuts(["first", "second"], true, (index: number) => choices.push(index));
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  function press(key: string, code: string) {
-    const event = new window.KeyboardEvent("keydown", { key, code, cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  }
-  try {
-    await act(() => root.render(createElement(Player)));
-    assert.equal(press("ArrowDown", "Numpad2"), false);
-    assert.equal(press("End", "Numpad1"), false);
-    assert.deepEqual(choices, []);
-    assert.equal(press("2", "Numpad2"), true);
-    assert.equal(press("&", "Digit1"), true);
-    assert.deepEqual(choices, [1, 0]);
-  } finally {
-    await act(() => root.unmount());
-  }
-});
-
-test("the player keeps a running game on open failure and ignores a superseded file read", async (t) => {
-  const { useQspPlayer } = await vite.ssrLoadModule("/src/hooks/use-qsp-player.ts");
-  const wasm = await readFile(new URL(import.meta.resolve("@qsp/engine-modern/qsp-engine.wasm")));
-  t.mock.method(globalThis, "fetch", async () => new Response(wasm));
-  let player!: ReturnType<typeof import("../src/hooks/use-qsp-player.ts").useQspPlayer>;
-  function Player() {
-    player = useQspPlayer(false);
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  const bytes = await readFile(new URL("./fixtures/engine-smoke.qsp", import.meta.url));
-  const game = new File([bytes], "first.qsp");
-  const slow = new File([bytes], "slow.qsp");
-  const read = Promise.withResolvers<ArrayBuffer>();
-  t.mock.method(slow, "arrayBuffer", () => read.promise);
-  async function select(file: File) {
-    await act(() => player.setPendingGame(file));
-  }
-  function folder(file: File) {
-    return player.chooseStoryFolder([file] as unknown as FileList);
-  }
-  try {
-    await act(() => root.render(createElement(Player)));
-    await select(game);
-    await act(async () => {
-      await folder(game);
-    });
-    assert.ok(player.gameReady);
-    const saves = player.saveSession;
-    const paths = player.resourcePaths;
-    await act(() => player.execute("*pl 'Still playing'"));
-    const broken = new File(["not a qsp"], "broken.qsp");
-    await select(broken);
-    await act(async () => {
-      await folder(broken);
-    });
-    assert.equal(player.saveSession, saves);
-    assert.equal(player.resourcePaths, paths);
-    assert.equal(player.fileName, "first.qsp");
-    assert.match(player.status, /Could not load broken.qsp/);
-    assert.ok(player.gameReady);
-    assert.match(player.main, /Still playing/);
-    await select(slow);
-    let pending: Promise<void> | void;
-    await act(() => {
-      pending = folder(slow);
-    });
-    const latest = new File([bytes], "latest.qsp");
-    await select(latest);
-    await act(async () => {
-      await folder(latest);
-    });
-    const latestSession = player.saveSession;
-    await act(async () => {
-      read.resolve(await game.arrayBuffer());
-      await pending;
-    });
-    assert.equal(player.fileName, latest.name);
-    assert.equal(player.saveSession, latestSession);
-    assert.notEqual(player.saveSession, saves);
-
-    const canceled = new File([bytes], "canceled.qsp");
-    const confirmed = new File([bytes], "confirmed.qsp");
-    const slowRead = Promise.withResolvers<ArrayBuffer>();
-    t.mock.method(confirmed, "arrayBuffer", () => slowRead.promise);
-    await select(confirmed);
-    await act(() => {
-      pending = folder(confirmed);
-    });
-    await select(canceled);
-    await act(() => player.setPendingGame(null));
-    await act(async () => {
-      slowRead.resolve(await game.arrayBuffer());
-      await pending;
-    });
-    assert.equal(player.fileName, confirmed.name);
-    assert.ok(player.gameReady);
-  } finally {
-    await act(() => root.unmount());
-    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  }
 });

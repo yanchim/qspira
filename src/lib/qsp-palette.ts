@@ -6,6 +6,22 @@ export type QspPalette = {
   linkColor: string;
 };
 
+function sameColors(first: Record<string, string>, second: Record<string, string>) {
+  const keys = Object.keys(first);
+  return (
+    keys.length === Object.keys(second).length && keys.every((key) => first[key] === second[key])
+  );
+}
+
+export function sameQspPalette(previous: QspPalette | undefined, next: QspPalette) {
+  return (
+    previous !== undefined &&
+    previous.linkColor === next.linkColor &&
+    sameColors(previous.backgrounds, next.backgrounds) &&
+    sameColors(previous.foregrounds, next.foregrounds)
+  );
+}
+
 /** Canonicalize opaque colors without confusing translucent overlays with surfaces. */
 export function colorKey(value: string): string | undefined {
   const color = value.trim().toLowerCase();
