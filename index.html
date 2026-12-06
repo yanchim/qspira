@@ -4,19 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
-    <script>
-      let theme = "system";
-      try {
-        theme = localStorage.getItem("qspira-theme") || "system";
-      } catch {
-        // Storage can be unavailable in a restricted webview.
-      }
-      const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.classList.toggle(
-        "dark",
-        theme === "dark" || (theme !== "light" && prefersDark),
-      );
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Qspira</title>
   </head>
 

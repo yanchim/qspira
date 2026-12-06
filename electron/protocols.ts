@@ -8,6 +8,19 @@ import { resourcePathFromUrl } from "../src/shared/desktop";
 import { fileResponse } from "./file-response";
 import { isWithinDirectory, type QspFiles } from "./qsp-files";
 
+const appContentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: qsp-resource:",
+  "media-src 'self' blob: qsp-resource:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "base-uri 'none'",
+].join("; ");
+
 protocol.registerSchemesAsPrivileged([
   { scheme: "qsp-app", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   {
@@ -16,8 +29,14 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-function fetchFile(path: string, request: Request): Promise<Response> {
-  return net.fetch(pathToFileURL(path).href, { method: request.method, headers: request.headers });
+async function fetchAppFile(path: string, request: Request): Promise<Response> {
+  const response = await net.fetch(pathToFileURL(path).href, {
+    method: request.method,
+    headers: request.headers,
+  });
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", appContentSecurityPolicy);
+  return new Response(response.body, { status: response.status, headers });
 }
 
 export function registerProtocols(rendererDirectory: string, getFiles: () => QspFiles) {
@@ -31,7 +50,7 @@ export function registerProtocols(rendererDirectory: string, getFiles: () => Qsp
       const requested = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
       const path = await realpath(resolve(rendererDirectory, `.${requested}`));
       if (!isWithinDirectory(rendererDirectory, path)) return new Response(null, { status: 403 });
-      return await fetchFile(path, request);
+      return await fetchAppFile(path, request);
     } catch {
       return new Response(null, { status: 404 });
     }

@@ -1,6 +1,15 @@
 import { join } from "node:path";
 
-import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainInvokeEvent } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  session,
+  type IpcMainInvokeEvent,
+  type MessageBoxOptions,
+  type WebContents,
+} from "electron";
 
 import { desktopChannels } from "../src/shared/desktop";
 import { registerExternalLinks } from "./external-links";
@@ -26,6 +35,21 @@ function isAppUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+function canUseFullscreen(
+  webContents: WebContents | null,
+  permission: string,
+  { isMainFrame, requestingUrl }: { isMainFrame: boolean; requestingUrl?: string },
+): boolean {
+  return (
+    permission === "fullscreen" &&
+    webContents === mainWindow?.webContents &&
+    isMainFrame &&
+    requestingUrl !== undefined &&
+    isAppUrl(requestingUrl) &&
+    isAppUrl(webContents.getURL())
+  );
 }
 
 function validateSender(event: IpcMainInvokeEvent): BrowserWindow {
@@ -126,6 +150,44 @@ function createWindow() {
     },
   });
   mainWindow = window;
+  let recovering = false;
+
+  function loadPlayer() {
+    void window.loadURL(rendererUrl).catch((error: unknown) => {
+      if (mainWindow !== window) return;
+      console.error("Could not load the player:", error);
+      void recoverPlayer("Qspira could not load.");
+    });
+  }
+
+  async function recoverPlayer(message: string) {
+    if (recovering || mainWindow !== window) return;
+    recovering = true;
+    const options: MessageBoxOptions = {
+      type: "error",
+      title: "Qspira",
+      message,
+      detail: "Reopen the player to continue.",
+      buttons: ["Reopen", "Close"],
+      defaultId: 0,
+      cancelId: 1,
+    };
+    let response = options.cancelId;
+    try {
+      const result = await (window.isVisible()
+        ? dialog.showMessageBox(window, options)
+        : dialog.showMessageBox(options));
+      response = result.response;
+    } catch (error) {
+      console.error("Could not show the recovery dialog:", error);
+    } finally {
+      recovering = false;
+    }
+    if (mainWindow !== window) return;
+    if (response === 0) loadPlayer();
+    else window.close();
+  }
+
   window.once("ready-to-show", () => window.show());
   window.on("closed", () => {
     if (mainWindow === window) {
@@ -136,14 +198,17 @@ function createWindow() {
   window.webContents.on("did-navigate", () => {
     if (mainWindow === window) resetFileAccess();
   });
-  window.webContents.on("render-process-gone", () => {
-    if (mainWindow === window) resetFileAccess();
+  window.webContents.on("render-process-gone", (_event, details) => {
+    if (mainWindow !== window) return;
+    resetFileAccess();
+    console.error("The player stopped:", details);
+    void recoverPlayer("Qspira's player stopped unexpectedly.");
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, url) => {
     if (!isAppUrl(url)) event.preventDefault();
   });
-  void window.loadURL(rendererUrl);
+  loadPlayer();
 }
 
 app
@@ -152,27 +217,14 @@ app
     registerProtocols(join(import.meta.dirname, "../renderer"), () => files);
     registerFileHandlers();
     registerExternalLinks(validateSender);
-    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-      callback(
-        permission === "fullscreen" &&
-          webContents === mainWindow?.webContents &&
-          isAppUrl(webContents.getURL()),
-      );
-    });
-    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-      if (!isAppUrl(details.url) || developmentUrl) {
-        callback({});
-        return;
-      }
-      callback({
-        responseHeaders: {
-          ...details.responseHeaders,
-          "Content-Security-Policy": [
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: qsp-resource:; media-src 'self' blob: qsp-resource:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'",
-          ],
-        },
-      });
-    });
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) =>
+      canUseFullscreen(webContents, permission, details),
+    );
+    session.defaultSession.setPermissionRequestHandler(
+      (webContents, permission, callback, details) => {
+        callback(canUseFullscreen(webContents, permission, details));
+      },
+    );
     session.defaultSession.on("will-download", (_event, item) => {
       item.setSaveDialogOptions({
         title: "Save game",
