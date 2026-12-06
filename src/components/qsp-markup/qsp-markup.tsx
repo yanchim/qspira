@@ -14,8 +14,9 @@ import { QspLink } from "./qsp-link";
 import { renderQspNavigation } from "./qsp-navigation";
 import { tags, discardedTags, qspPresentation } from "./qsp-presentation";
 import { renderShoppingPage } from "./qsp-shopping-cart";
+import { renderQspStatusHeading } from "./qsp-status-heading";
+import { renderQspStatusIcons } from "./qsp-status-icons";
 import { renderQspStatusMeters } from "./qsp-status-meters";
-import { renderQspStatusIcons, renderStatusHeading } from "./qsp-status-sections";
 import { qspStyle } from "./qsp-style";
 import { QspVideo } from "./qsp-video";
 
@@ -97,7 +98,7 @@ function renderNode(
     if (meters) return meters;
   }
   if (status && tag === "a") {
-    const heading = renderStatusHeading(node, key, compatibility, execute);
+    const heading = renderQspStatusHeading(node, key, compatibility, execute);
     if (heading) return heading;
   }
   if (
