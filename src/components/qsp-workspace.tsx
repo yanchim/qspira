@@ -1,17 +1,14 @@
-import { ImageOff, Info } from "lucide-react";
 import { useMemo } from "react";
 
 import { QspChoices, QspObjects } from "@/components/qsp-controls";
 import { QspMarkup } from "@/components/qsp-markup/qsp-markup";
+import { QspStats } from "@/components/qsp-stats";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
 import { QspWorkspaceLayout } from "@/components/qsp-workspace-layout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { useQspPlayer } from "@/hooks/use-qsp-player";
 import type { QspInlineImage } from "@/hooks/use-qsp-scene-view";
 import { QspPanel } from "@/lib/qsp-engine/contracts";
-import { parseQspMarkup } from "@/lib/qsp-markup";
 
 type WorkspacePlayer = Pick<
   ReturnType<typeof useQspPlayer>,
@@ -67,10 +64,6 @@ export function QspWorkspace({
     submitInput,
     updateInput,
   } = player;
-  const missingStatusImages = useMemo(() => {
-    if (!htmlEnabled || !stats) return false;
-    return parseQspMarkup(stats).images.some((path) => !resourcePaths.has(path));
-  }, [htmlEnabled, stats, resourcePaths]);
   const displayObjects = useMemo(
     () =>
       objects
@@ -81,60 +74,27 @@ export function QspWorkspace({
   const showInfo = visible[QspPanel.STAT] !== false && (gameReady || Boolean(stats));
   const showChoices = visible[QspPanel.ACTS] !== false && (gameReady || actions.length > 0);
   const showInput = visible[QspPanel.INPUT] === true;
-  const markup = (html: string, status = false) => (
-    <QspMarkup
-      compatibility={compatibility}
-      html={html}
-      enabled={htmlEnabled}
-      palette={palette}
-      execute={execute}
-      resolveResource={resolveResource}
-      resourcePaths={resourcePaths}
-      status={status}
-      inlineImage={status ? undefined : inlineImage}
-    />
-  );
+  const markup = {
+    compatibility,
+    enabled: htmlEnabled,
+    palette,
+    execute,
+    resolveResource,
+    resourcePaths,
+  };
 
   return (
     <TooltipProvider>
       <QspWorkspaceLayout
         inputOnly={!showChoices && showInput}
-        info={
-          showInfo && (
-            <>
-              {missingStatusImages && (
-                <Alert className="mb-4">
-                  <ImageOff />
-                  <AlertTitle>Some images are hidden</AlertTitle>
-                  <AlertDescription>
-                    Select the matching resource folder to show game icons and illustrations.
-                  </AlertDescription>
-                </Alert>
-              )}
-              {stats ? (
-                <div className="text-sm leading-6 break-words whitespace-pre-line">
-                  {markup(stats, true)}
-                </div>
-              ) : (
-                <Empty className="min-h-32 p-3">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Info />
-                    </EmptyMedia>
-                    <EmptyDescription>No information yet.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
-            </>
-          )
-        }
+        info={showInfo && <QspStats {...markup} html={stats} />}
         story={
           <QspStory
             empty={!main}
             backgroundSrc={visible[QspPanel.MAIN] === false ? undefined : player.backgroundSrc}
           >
             {visible[QspPanel.MAIN] === false ? null : main ? (
-              markup(main)
+              <QspMarkup {...markup} html={main} inlineImage={inlineImage} />
             ) : player.backgroundSrc ? null : (
               <QspStoryEmpty
                 title={
