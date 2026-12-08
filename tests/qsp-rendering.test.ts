@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
 import { genericCompatibility } from "../src/lib/qsp-compatibility/index.ts";
+import { QspPanel } from "../src/lib/qsp-engine/contracts.ts";
 import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
 import { colorKey, readQspPalette } from "../src/lib/qsp-palette.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
@@ -38,7 +39,10 @@ function workspace(
       createElement(
         SoundSettingsProvider,
         null,
-        createElement(QspWorkspace, { player, inlineImage }),
+        createElement(QspWorkspace, {
+          player,
+          inlineImage,
+        }),
       ),
     ),
     "text/html",
@@ -89,7 +93,7 @@ test("a closed status heading keeps subsequent mod actions in source order, incl
   const doc = workspace({
     stats: "<a href=\"exec:stat_hide['relations'] = 0\">▽Relationships</a>" + link.repeat(4),
   });
-  const buttons = doc.querySelectorAll('[aria-label="Info content"] button');
+  const buttons = doc.querySelectorAll('[aria-label="Stats content"] button');
   assert.equal(buttons[0].getAttribute("aria-expanded"), "false");
   assert.deepEqual(
     Array.from(buttons, (b) => b.textContent),
@@ -101,7 +105,7 @@ test("image links remain named controls when their whole icon table has missing 
   const stats =
     '<table><tr><td><a href="exec:savegame"><img src="save.png" title="Quick save"></a></td><td><a href="exec:opengame"><img src="load.png" alt="Quick load"></a></td></tr></table>';
   const doc = workspace({ stats });
-  const buttons = doc.querySelectorAll('[aria-label="Info content"] button');
+  const buttons = doc.querySelectorAll('[aria-label="Stats content"] button');
   assert.deepEqual(
     Array.from(buttons, (b) => b.textContent),
     ["Quick save", "Quick load"],
@@ -139,10 +143,10 @@ test("colored navigation cells and status icons keep their backgrounds and actio
   const stats =
     '<table><tr><td><a href="exec:shift"><span style="background:#13825c"><img src="job.png" title="Shift starts soon"></span></a></td></tr></table>';
   const doc = workspace({ main, stats, resolveResource: () => "/job.png" });
-  const nav = doc.querySelector('[aria-label="Story"] table')!;
+  const nav = doc.querySelector('[aria-label="Main"] table')!;
   assert.ok(nav.getAttribute("style")?.includes("#123456"));
   assert.equal(nav.querySelector("button")?.textContent, "Next");
-  const icon = doc.querySelector('[aria-label="Info content"] button span img')!;
+  const icon = doc.querySelector('[aria-label="Stats content"] button span img')!;
   assert.ok(icon.parentElement?.getAttribute("style")?.includes("#13825c"));
   assert.equal(icon.getAttribute("alt"), "Shift starts soon");
 });
@@ -158,14 +162,14 @@ test("objects and choices keep engine and inline images or their fallback text",
     "/key.png",
   );
   assert.equal(
-    doc.querySelector('[aria-label="Choice list"] button img')?.getAttribute("alt"),
+    doc.querySelector('[aria-label="Action list"] button img')?.getAttribute("alt"),
     "Map",
   );
   const missing = workspace(items);
   assert.equal(missing.querySelector('[aria-label="Object list"] button')?.textContent, "key");
-  assert.equal(missing.querySelector('[aria-label="Choice list"] button')?.textContent, "1Map");
+  assert.equal(missing.querySelector('[aria-label="Action list"] button')?.textContent, "1Map");
   const plain = workspace({ actions: [{ name: "<Map>", image: "" }], htmlEnabled: false });
-  assert.equal(plain.querySelector('[aria-label="Choice list"] button')?.textContent, "1<Map>");
+  assert.equal(plain.querySelector('[aria-label="Action list"] button')?.textContent, "1<Map>");
 });
 
 test("list callbacks can prepare both engine icons and images in modern object titles before a resource folder is selected", () => {
@@ -187,14 +191,33 @@ test("list callbacks can prepare both engine icons and images in modern object t
 
 test("hidden game panels leave input independently available", () => {
   const doc = workspace({ visible: { 0: false, 1: false, 2: false, 3: true } });
-  assert.equal(
-    doc.querySelector('[aria-label="Info sidebar"], [aria-label="Available actions"]'),
-    null,
-  );
+  assert.equal(doc.querySelector('[aria-label="Stats"], [aria-label="Actions"]'), null);
   assert.ok(doc.querySelector('[aria-label="Game input"]'));
   const storyOnly = workspace({ visible: { 0: false, 1: false, 2: false, 3: false } });
   assert.equal(storyOnly.querySelector('[aria-label="Game controls"]'), null);
-  assert.ok(storyOnly.querySelector('[aria-label="Story"]'));
+  assert.ok(storyOnly.querySelector('[aria-label="Main"]'));
+});
+
+test("opening a game does not flash empty panels before the engine provides the scene", () => {
+  const loading = { gameReady: false, phase: "loading" };
+  const info = '[aria-label="Stats"]';
+  const choices = '[aria-label="Actions"]';
+  const initial = workspace({ ...loading, main: "" });
+  assert.ok(!initial.querySelector(`${info}, ${choices}`));
+  assert.match(
+    initial.querySelector('[aria-label="Main"]')?.textContent ?? "",
+    /Opening the story/,
+  );
+
+  const stats = "Opening status";
+  const shown = workspace({ ...loading, stats, actions: [{ name: "Begin" }] });
+  assert.match(shown.querySelector(info)?.textContent ?? "", /Opening status/);
+  assert.match(shown.querySelector(choices)?.textContent ?? "", /Begin/);
+
+  const hidden = workspace({ stats, visible: { [QspPanel.STAT]: false } });
+  assert.ok(!hidden.querySelector(info));
+  const ready = workspace({ stats, visible: { [QspPanel.STAT]: true } });
+  assert.match(ready.querySelector(info)?.textContent ?? "", /Opening status/);
 });
 
 function overviewTable(rows: string) {
@@ -263,7 +286,7 @@ test("Girl Life overview keeps authored switch state and fields following a clos
       overviewSetting("Umbrella", "No", "umbrella = 1 - umbrella") +
       "</tr>",
   );
-  const story = workspace({ main }).querySelector('[aria-label="Story"]')!;
+  const story = workspace({ main }).querySelector('[aria-label="Main"]')!;
   assert.equal(story.querySelector('[aria-expanded="false"]')?.textContent, "Body");
   const switches = Array.from(story.querySelectorAll('[role="switch"]'), (el) => [
     el.getAttribute("aria-label"),
@@ -285,7 +308,7 @@ test("mixed overview tables preserve extra text, image actions, external links a
     setting.replace("</a></td>", "</a> More " + icon + help + "</td>"),
   ]) {
     const main = overviewTable("<tr>" + extra + "</tr>");
-    const story = workspace({ main }).querySelector('[aria-label="Story"]')!;
+    const story = workspace({ main }).querySelector('[aria-label="Main"]')!;
     assert.ok(story.querySelector("table"));
     assert.equal(story.querySelector('[role="switch"]'), null);
     assert.equal(story.querySelector('a[href="https://example.org/help"]')?.textContent, "Help");
@@ -303,10 +326,10 @@ test("a name set to Yes keeps its edit action; other games keep a native setting
   const main = overviewTable(
     "<tr>" + overviewSetting("Nickname", "Yes", "$name = input('Nickname')") + "</tr>",
   );
-  const story = workspace({ main }).querySelector('[aria-label="Story"]')!;
+  const story = workspace({ main }).querySelector('[aria-label="Main"]')!;
   assert.ok(story.querySelector('button[aria-label="Change Nickname, current value Yes"]'));
   const other = workspace({ main, compatibility: genericCompatibility }).querySelector(
-    '[aria-label="Story"]',
+    '[aria-label="Main"]',
   )!;
   assert.ok(other.querySelector("table"));
   assert.equal(other.querySelector('[aria-label="Change Nickname, current value Yes"]'), null);
@@ -315,7 +338,7 @@ test("a name set to Yes keeps its edit action; other games keep a native setting
 test("a data table retains its header scope, footer, and linked total", () => {
   const main =
     '<table><thead><tr><th scope="col">Item</th><th scope="col">Cost</th></tr></thead><tbody><tr><td>Soap</td><td>5</td></tr></tbody><tfoot><tr><th scope="row">Total</th><td><a href="exec:total">Details</a></td></tr></tfoot></table>';
-  const story = workspace({ main }).querySelector('[aria-label="Story"]')!;
+  const story = workspace({ main }).querySelector('[aria-label="Main"]')!;
   assert.equal(story.querySelector("thead th")?.getAttribute("scope"), "col");
   assert.equal(story.querySelector('tfoot th[scope="row"]')?.textContent, "Total");
   assert.equal(story.querySelector("tfoot button")?.textContent, "Details");
@@ -324,7 +347,7 @@ test("a data table retains its header scope, footer, and linked total", () => {
 test("an inventory card keeps image-only slot and preview actions even when the placeholder is missing", () => {
   const main =
     '<table><tr><th>Slot</th><th>Preview</th><th>Other</th><th></th></tr><tr><td><a href="exec:slot"><img src="slot.png" alt="Open slot"></a></td><td><a href="exec:preview"><img src="images/pc/items/blank.jpg" alt="Preview slot"></a></td><td></td><td><a href="exec:select">Select</a></td></tr></table>';
-  const story = workspace({ main }).querySelector('[aria-label="Story"]')!;
+  const story = workspace({ main }).querySelector('[aria-label="Main"]')!;
   assert.deepEqual(
     Array.from(story.querySelectorAll("button"), (b) => b.textContent),
     ["Open slot", "Preview slot", "Select"],
@@ -334,7 +357,7 @@ test("an inventory card keeps image-only slot and preview actions even when the 
 test("Info tables retain empty columns, spanning spacer rows, and column definitions", () => {
   const stats =
     '<table><colgroup><col><col><col></colgroup><tr><th>Item</th><th>Held</th><th>Cost</th></tr><tr><td>Soap</td><td></td><td>7</td></tr><tr><td colspan="3" style="padding-top:6px"></td></tr></table>';
-  const table = workspace({ stats }).querySelector('[aria-label="Info content"] table')!;
+  const table = workspace({ stats }).querySelector('[aria-label="Stats content"] table')!;
   assert.equal(table.querySelectorAll("col").length, 3);
   const rows = table.querySelectorAll("tr");
   assert.deepEqual(
@@ -348,10 +371,10 @@ test("Info tables retain empty columns, spanning spacer rows, and column definit
 test("Info retains videos in otherwise empty containers and identifies a missing video", () => {
   const stats = '<div><center><video src="clip.mp4" loop></video></center></div>';
   const resolved = workspace({ stats, resolveResource: () => "/media/clip.mp4" });
-  const video = resolved.querySelector('[aria-label="Info content"] video');
+  const video = resolved.querySelector('[aria-label="Stats content"] video');
   assert.equal(video?.getAttribute("src"), "/media/clip.mp4");
   assert.ok(video?.hasAttribute("loop"));
-  const missing = workspace({ stats }).querySelector('[aria-label="Info content"]')!;
+  const missing = workspace({ stats }).querySelector('[aria-label="Stats content"]')!;
   assert.match(missing.textContent, /Video file not found/);
   assert.match(missing.textContent, /clip\.mp4/);
 });
@@ -369,7 +392,7 @@ test("video resources preserve source order and browser format selection", () =>
   resources.replace(["intro.webm", "intro.mp4"].map((name) => [name, new File([], name)] as const));
   resources.prepareMarkup(stats);
   const doc = workspace({ stats, resolveResource: resources.resolve });
-  const video = doc.querySelector('[aria-label="Info content"] video')!;
+  const video = doc.querySelector('[aria-label="Stats content"] video')!;
   assert.equal(video.getAttribute("src"), null);
   assert.deepEqual(
     Array.from(video.querySelectorAll("source"), (source) =>

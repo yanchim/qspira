@@ -1,7 +1,7 @@
 import { ImageOff, Info } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { QspControls } from "@/components/qsp-controls";
+import { QspChoices, QspObjects } from "@/components/qsp-controls";
 import { QspMarkup } from "@/components/qsp-markup/qsp-markup";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
 import { QspWorkspaceLayout } from "@/components/qsp-workspace-layout";
@@ -67,7 +67,6 @@ export function QspWorkspace({
     submitInput,
     updateInput,
   } = player;
-  const [objectsOpen, setObjectsOpen] = useState(true);
   const missingStatusImages = useMemo(() => {
     if (!htmlEnabled || !stats) return false;
     return parseQspMarkup(stats).images.some((path) => !resourcePaths.has(path));
@@ -79,10 +78,9 @@ export function QspWorkspace({
         .filter(({ item }) => item.image || (item.title ?? item.name).trim()),
     [objects],
   );
-  const hasControls =
-    visible[QspPanel.ACTS] !== false ||
-    visible[QspPanel.INPUT] === true ||
-    (visible[QspPanel.OBJS] !== false && displayObjects.length > 0);
+  const showInfo = visible[QspPanel.STAT] !== false && (gameReady || Boolean(stats));
+  const showChoices = visible[QspPanel.ACTS] !== false && (gameReady || actions.length > 0);
+  const showInput = visible[QspPanel.INPUT] === true;
   const markup = (html: string, status = false) => (
     <QspMarkup
       compatibility={compatibility}
@@ -100,8 +98,9 @@ export function QspWorkspace({
   return (
     <TooltipProvider>
       <QspWorkspaceLayout
+        inputOnly={!showChoices && showInput}
         info={
-          visible[QspPanel.STAT] !== false && (
+          showInfo && (
             <>
               {missingStatusImages && (
                 <Alert className="mb-4">
@@ -156,21 +155,24 @@ export function QspWorkspace({
             )}
           </QspStory>
         }
-        controls={
-          hasControls && (
-            <QspControls
+        objects={
+          visible[QspPanel.OBJS] !== false &&
+          displayObjects.length > 0 && (
+            <QspObjects {...{ busy, displayObjects, htmlEnabled, resolveResource, selectObject }} />
+          )
+        }
+        choices={
+          (showChoices || showInput) && (
+            <QspChoices
               {...{
                 busy,
-                visible,
-                displayObjects,
+                showChoices,
+                showInput,
                 htmlEnabled,
                 resolveResource,
-                objectsOpen,
-                setObjectsOpen,
                 actions,
                 chooseAction,
                 canChooseAction,
-                selectObject,
                 userInput,
                 submitInput,
                 updateInput,

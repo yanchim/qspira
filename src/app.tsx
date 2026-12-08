@@ -64,7 +64,7 @@ function App() {
         render={<Card />}
         className="m-3 min-h-0 flex-1 gap-0 py-0 lg:m-4"
         label="Player workspace"
-        viewportClassName="[&>*]:min-h-full"
+        viewportClassName="[&>*]:min-h-full lg:[&>*]:h-full"
       >
         {fileName ? (
           <QspWorkspace player={player} inlineImage={inlineImage} />

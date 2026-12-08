@@ -11,6 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { workspacePanels } from "@/lib/qsp-workspace-preferences";
 
 export function QspStory({
   children,
@@ -25,11 +26,11 @@ export function QspStory({
     <section
       className="flex min-h-[45dvh] min-w-0 flex-1 flex-col bg-contain bg-center bg-no-repeat lg:min-h-0"
       style={backgroundSrc ? { backgroundImage: `url("${backgroundSrc}")` } : undefined}
-      aria-label="Story"
+      aria-label={workspacePanels.story}
     >
       <QspScrollArea
         className="flex min-h-0 flex-auto flex-col lg:flex-1"
-        label="Story content"
+        label={`${workspacePanels.story} content`}
         viewportClassName="flex h-auto min-h-0 flex-auto flex-col lg:h-full"
       >
         <CardContent

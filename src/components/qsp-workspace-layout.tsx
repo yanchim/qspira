@@ -1,11 +1,49 @@
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { cn } from "cn";
+import { GripVertical } from "lucide-react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { Workspace, useWorkspaceRef, type WorkspaceClassNames } from "react-resizable-panels";
 
-import { QspInfoSidebar } from "@/components/qsp-info-sidebar";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import {
+  QspWorkspacePanel,
+  QspWorkspacePanelBody,
+  QspWorkspacePanelTitle,
+} from "@/components/qsp-workspace-panel";
+import { Button } from "@/components/ui/button";
+import { ResizableHandle } from "@/components/ui/resizable";
+import {
+  keepHiddenWorkspacePanels,
+  projectWorkspaceModel,
+  readWorkspaceModel,
+  saveWorkspaceModel,
+  type WorkspacePane,
+} from "@/lib/qsp-workspace-model";
+import { workspacePanels } from "@/lib/qsp-workspace-preferences";
 
 const desktopQuery = "(min-width: 1024px)";
-const storageKey = "qspira-panel-widths";
-const defaultWidths = { info: 256, controls: 288 };
+const classNames: WorkspaceClassNames<WorkspacePane> = {
+  tabset: (tabset) =>
+    cn(
+      "flex h-full min-h-0 min-w-0 flex-col overflow-hidden",
+      tabset.tabs[0]?.data === "info" && "bg-muted/20",
+    ),
+  header: (tabset) =>
+    tabset.tabs.length === 1 && tabset.tabs[0].data === "story"
+      ? "hidden"
+      : "flex h-11 shrink-0 items-center gap-1 border-b border-border/60 bg-card px-3",
+  tabList: "flex min-w-0 flex-1 items-center gap-1 overflow-x-auto",
+  tabPanels: "flex min-h-0 flex-1 flex-col overflow-hidden",
+  tabContent: "flex min-h-0 flex-1 flex-col overflow-hidden",
+  dropIndicator: "pointer-events-none z-10 bg-primary/12 outline-2 -outline-offset-2 outline-ring",
+  dragPreview:
+    "pointer-events-none z-20 rounded-md border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-sm",
+};
 
 function subscribeDesktop(callback: () => void) {
   const query = window.matchMedia(desktopQuery);
@@ -17,114 +55,112 @@ function desktopSnapshot() {
   return window.matchMedia(desktopQuery).matches;
 }
 
-function storedWidths(): typeof defaultWidths {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(storageKey) || "null");
-    const valid = (size: unknown): size is number =>
-      typeof size === "number" && Number.isFinite(size) && size > 0;
-    const infoWidth = value?.info ?? value?.character;
-    return {
-      info: valid(infoWidth) ? infoWidth : defaultWidths.info,
-      controls: valid(value?.controls) ? value.controls : defaultWidths.controls,
-    };
-  } catch {
-    return defaultWidths;
-  }
-}
-
 export function QspWorkspaceLayout({
   info,
   story,
-  controls,
-}: {
-  info: ReactNode;
-  story: ReactNode;
-  controls: ReactNode;
+  objects,
+  choices,
+  inputOnly,
+}: Record<WorkspacePane, ReactNode> & {
+  inputOnly: boolean;
 }) {
   const isDesktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
-  const groupRef = useRef<HTMLDivElement>(null);
-  const [widths, setWidths] = useState(storedWidths);
+  const workspace = useWorkspaceRef<WorkspacePane>();
+  const [initialModel] = useState(readWorkspaceModel);
+  const layout = useRef(initialModel);
+  const [infoOpen, setInfoOpen] = useState(true);
+  const [showInfo, showObjects, showChoices] = [Boolean(info), Boolean(objects), Boolean(choices)];
+  const visible = useMemo(
+    () => ({ info: showInfo, objects: showObjects, choices: showChoices }),
+    [showInfo, showObjects, showChoices],
+  );
+  const content = { info, objects, choices };
+  const titles = {
+    ...workspacePanels,
+    choices: inputOnly ? workspacePanels.input : workspacePanels.choices,
+  };
 
-  const [infoCollapsed, setInfoCollapsed] = useState(false);
+  useLayoutEffect(() => {
+    if (isDesktop) {
+      workspace.current?.setModel(projectWorkspaceModel(layout.current, visible, inputOnly));
+    }
+  }, [isDesktop, visible, inputOnly, workspace]);
 
   if (!isDesktop) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        {info && <QspInfoSidebar compact>{info}</QspInfoSidebar>}
         {story}
-        {controls}
+        {(["choices", "info", "objects"] as const).map(
+          (id) =>
+            visible[id] && (
+              <QspWorkspacePanel
+                key={id}
+                id={id}
+                title={titles[id]}
+                collapse={id === "info" ? { open: infoOpen, onOpenChange: setInfoOpen } : undefined}
+              >
+                {content[id]}
+              </QspWorkspacePanel>
+            ),
+        )}
       </div>
     );
   }
 
   return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      elementRef={groupRef}
-      className="min-h-0 flex-1"
-      onLayoutChanged={(layout, { isUserInteraction }) => {
-        if (!isUserInteraction || !groupRef.current) return;
-        // The reported percentages already reflect the resize; individual DOM widths may not.
-        const panels = groupRef.current.querySelectorAll<HTMLElement>(":scope > [data-panel]");
-        const available = Array.from(panels).reduce(
-          (sum, panel) => sum + panel.getBoundingClientRect().width,
-          0,
-        );
-        const next = {
-          info: Math.round((available * layout["info-pane"]) / 100) || widths.info,
-          controls: Math.round((available * layout["controls-pane"]) / 100) || widths.controls,
-        };
-        setWidths(next);
-        try {
-          window.localStorage.setItem(storageKey, JSON.stringify(next));
-        } catch {
-          // Resizing still works for this session when storage is unavailable.
+    <Workspace<WorkspacePane>
+      id="qsp-workspace"
+      className="h-full min-h-0 min-w-0"
+      workspaceRef={workspace}
+      defaultModel={projectWorkspaceModel(initialModel, visible, inputOnly)}
+      tabsetMinWidth="158px"
+      tabsetMinHeight="72px"
+      classNames={classNames}
+      renderSeparator={() => <ResizableHandle withHandle />}
+      renderTab={(tab, props) => (
+        <Button
+          {...props}
+          size="sm"
+          variant={props["aria-selected"] ? "secondary" : "ghost"}
+          className={cn(
+            "max-w-full min-w-0 shrink-0 gap-2",
+            !tab.disableDrag && "cursor-grab touch-none active:cursor-grabbing",
+          )}
+          title={
+            tab.disableDrag ? undefined : `Drag to move ${tab.title} (Ctrl+M to move with keyboard)`
+          }
+          data-panel-move={tab.disableDrag ? undefined : tab.data}
+        >
+          {tab.data === "story" ? (
+            <span className="truncate">{tab.title}</span>
+          ) : (
+            <>
+              <QspWorkspacePanelTitle id={tab.data} title={tab.title ?? titles[tab.data]} />
+              <GripVertical aria-hidden="true" className="text-muted-foreground" />
+            </>
+          )}
+        </Button>
+      )}
+      renderTabContent={({ data: id }) =>
+        id === "story" ? (
+          story
+        ) : (
+          <section
+            id={`${id}-panel`}
+            data-workspace-panel={id}
+            aria-label={titles[id]}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2"
+          >
+            <QspWorkspacePanelBody id={id}>{content[id]}</QspWorkspacePanelBody>
+          </section>
+        )
+      }
+      onModelChanged={(model, meta) => {
+        if (meta.isUserInteraction) {
+          layout.current = keepHiddenWorkspacePanels(model, layout.current, visible);
+          saveWorkspaceModel(layout.current);
         }
       }}
-    >
-      {info && (
-        <>
-          <ResizablePanel
-            id="info-pane"
-            inert={infoCollapsed}
-            onResize={({ inPixels }) => setInfoCollapsed(inPixels === 0)}
-            defaultSize={widths.info}
-            minSize={200}
-            maxSize="40%"
-            collapsible
-            groupResizeBehavior="preserve-pixel-size"
-            className="flex min-h-0 flex-col"
-            style={{ overflow: "hidden" }}
-          >
-            <QspInfoSidebar>{info}</QspInfoSidebar>
-          </ResizablePanel>
-          <ResizableHandle withHandle aria-label="Resize Info" />
-        </>
-      )}
-      <ResizablePanel
-        id="story-pane"
-        minSize={320}
-        className="flex min-h-0 flex-col"
-        style={{ overflow: "hidden" }}
-      >
-        {story}
-      </ResizablePanel>
-      {controls && (
-        <>
-          <ResizableHandle withHandle aria-label="Resize choices" />
-          <ResizablePanel
-            id="controls-pane"
-            defaultSize={widths.controls}
-            minSize={220}
-            maxSize="40%"
-            groupResizeBehavior="preserve-pixel-size"
-            className="flex min-h-0 flex-col"
-            style={{ overflow: "hidden" }}
-          >
-            {controls}
-          </ResizablePanel>
-        </>
-      )}
-    </ResizablePanelGroup>
+    />
   );
 }
