@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,10 +18,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { desktop } from "@/lib/desktop";
 
 import { QspSaveConfirmation } from "./qsp-save-confirmation";
 import { QspSaveList } from "./qsp-save-list";
+import { useSaveLocation } from "./use-save-location";
 import { useSaveManager, type SaveManagerProps } from "./use-save-manager";
 
 export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
@@ -48,35 +48,12 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
     load,
     download,
   } = useSaveManager(props);
+  const location = useSaveLocation();
   const title = useRef<HTMLHeadingElement>(null);
   const confirmationTrigger = useRef<HTMLElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const nameId = useId();
-  const [location, setLocation] = useState(() =>
-    desktop
-      ? { label: "Qspira app data", detail: "Loading folder…" }
-      : { label: "This browser", detail: window.location.origin },
-  );
-  useEffect(() => {
-    if (!desktop) return;
-    let active = true;
-    void desktop.getSaveDirectory().then(
-      (path) => {
-        if (!active) return;
-        setLocation(
-          path
-            ? { label: "Qspira app data", detail: path }
-            : { label: "This session only", detail: "Saves are kept until this session ends." },
-        );
-      },
-      () => {
-        if (active) setLocation({ label: "Qspira app data", detail: "Folder unavailable." });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+
   return (
     <Dialog
       open={props.open}
