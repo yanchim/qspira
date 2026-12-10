@@ -77,13 +77,13 @@ function PreviewPopup({ src, alt }: { src: string; alt: string }) {
         <DialogClose
           render={
             <Button
-              variant="outline"
+              variant="secondary"
               size="icon-sm"
-              className="absolute top-2 right-2 bg-background shadow-sm"
+              className="absolute top-2 right-2 shadow-sm"
             />
           }
         >
-          <XIcon />
+          <XIcon aria-hidden="true" />
           <span className="sr-only">Close</span>
         </DialogClose>
       </DialogPrimitive.Popup>
