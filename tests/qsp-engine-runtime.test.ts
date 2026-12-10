@@ -143,6 +143,39 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
     }
   });
 
+  test(`${id} real WASM: script restores use the game's existing DEBUG setting`, async (t) => {
+    t.mock.method(console, "log", () => {});
+    const api = await smokeEngine(id);
+    t.after(() => api.dispose());
+    api.on("close_file", (_path, done) => done());
+    await openQspWorld(api, data);
+    await api.restartGame();
+    await api.execCode("marker = 7");
+    const saved = await api.saveGame();
+    assert.ok(saved);
+
+    const updated = new Uint8Array(bytes.byteLength + 4);
+    updated.set(bytes);
+    updated.set([13, 0, 10, 0], bytes.byteLength);
+    await openQspWorld(api, updated.buffer);
+    await api.restartGame();
+
+    let failure: unknown;
+    api.on("load_save", (_path, done) => {
+      void api.loadSave(saved).then(done, (error: unknown) => {
+        failure = error;
+        done();
+      });
+    });
+    await api.execCode("marker = 8 & opengame 'quick.sav'");
+    assert.ok(failure instanceof Error && /rejected this save file/.test(failure.message));
+    assert.equal(api.readVariable("marker"), 8);
+    failure = undefined;
+    await api.execCode("DEBUG = 1 & opengame 'quick.sav'");
+    assert.equal(failure, undefined);
+    assert.equal(api.readVariable("marker"), 7);
+  });
+
   test(`${id} real WASM: draft text is readable and only submission dispatches USERCOM`, async (t) => {
     t.mock.method(console, "log", () => {});
     const api = await smokeEngine(id);

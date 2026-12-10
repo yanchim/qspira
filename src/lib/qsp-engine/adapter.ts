@@ -273,15 +273,21 @@ export function adaptQspEngine(
     saveGame: () => run(() => instances.raw.saveGame(), null),
     loadSave(data) {
       const world = game;
-      if (loadRequest === instances.raw && world && createInstance)
+      if (loadRequest === instances.raw && world && createInstance) {
+        const debug = readScalar("debug", () => instances.raw.readVariable(nameFor("debug")));
         return run(() =>
           instances.restore(
             world,
             createInstance,
             (owner) => loadRequest === owner,
-            () => readSave(data),
+            async () => {
+              // QSP consults the running game's DEBUG flag before it reads the save.
+              if (debug) await instances.raw.execCode("DEBUG = 1", false);
+              await readSave(data);
+            },
           ),
         );
+      }
       return readSave(data);
     },
     selectAction: (index) => run(() => instances.raw.selectAction(index)),
