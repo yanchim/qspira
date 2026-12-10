@@ -34,11 +34,22 @@ export function QspSaveConfirmation({
   const cancelButton = useRef<HTMLButtonElement>(null);
   const accepted = useRef(false);
   const deleting = confirmation.kind === "delete";
-  const action = deleting ? "Delete save" : "Overwrite save";
-  const location = fileStorage ? "the selected save folder" : "the default save location";
-  const description = deleting
-    ? `This will permanently delete ${confirmation.name} from ${location}.`
-    : `This will replace the contents of ${confirmation.name}.`;
+  const action = deleting
+    ? confirmation.entries.length === 1
+      ? "Delete save"
+      : `Delete ${confirmation.entries.length} saves`
+    : "Overwrite save";
+  let description: string;
+  if (deleting) {
+    const target =
+      confirmation.entries.length === 1
+        ? confirmation.entries[0].name
+        : `${confirmation.entries.length} saves`;
+    const location = fileStorage ? "the selected save folder" : "the default save location";
+    description = `This will permanently delete ${target} from ${location}.`;
+  } else {
+    description = `This will replace the contents of ${confirmation.name}.`;
+  }
 
   return (
     <AlertDialog

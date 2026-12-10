@@ -133,6 +133,7 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
           </form>
         )}
         <QspSaveList
+          key={JSON.stringify([props.game, storage.folder])}
           entries={entries}
           loading={loading}
           listFailed={listFailed}
@@ -145,9 +146,9 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             } else void load(name);
           }}
           onExport={download}
-          onDelete={(name, trigger) => {
+          onDelete={(names, trigger) => {
             confirmationTrigger.current = trigger;
-            selectDelete(name);
+            selectDelete(names);
           }}
           onRetry={retry}
         />

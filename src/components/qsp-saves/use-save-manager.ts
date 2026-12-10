@@ -17,7 +17,7 @@ export type SaveManagerProps = {
 };
 export type SaveConfirmation =
   | { kind: "overwrite"; name: string; data?: ArrayBuffer }
-  | { kind: "delete"; name: string; fileName?: string; game: string };
+  | { kind: "delete"; entries: QspSaveInfo[]; game: string };
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "";
 }
@@ -112,10 +112,15 @@ export function useSaveManager({ game, storage, onSave, onLoad, onClose }: SaveM
     setName(value);
     setConfirmation({ kind: "overwrite", name: value });
   }
-  function selectDelete(name: string) {
+  function selectDelete(names: string[]) {
+    if (!names.length) return;
     setError("");
-    const entry = entries.find((entry) => entry.name === name);
-    if (entry) setConfirmation({ kind: "delete", ...entry, game });
+    const selected = new Set(names);
+    setConfirmation({
+      kind: "delete",
+      entries: entries.filter((entry) => selected.has(entry.name)),
+      game,
+    });
   }
   function requireStore() {
     if (!store) throw new Error("Save storage is unavailable.");
@@ -191,9 +196,23 @@ export function useSaveManager({ game, storage, onSave, onLoad, onClose }: SaveM
         }
         return;
       }
-      await requireStore().delete(confirmation.game, confirmation.fileName ?? confirmation.name);
+      const target = requireStore();
+      const selected = confirmation.entries;
+      let deleted = 0;
+      try {
+        for (const entry of selected) {
+          await target.delete(confirmation.game, entry.fileName ?? entry.name);
+          deleted++;
+        }
+      } catch (failure) {
+        if (!deleted) throw failure;
+        await refresh();
+        if (active.current) setConfirmation({ ...confirmation, entries: selected.slice(deleted) });
+        throw new Error(`Deleted ${deleted} of ${selected.length} saves. ${errorMessage(failure)}`);
+      }
       if (!active.current) return;
-      notify("success", "Save deleted", confirmation.name);
+      if (selected.length === 1) notify("success", "Save deleted", selected[0].name);
+      else notify("success", `Deleted ${selected.length} saves`);
       await refresh();
       if (active.current) setConfirmation(null);
     });
