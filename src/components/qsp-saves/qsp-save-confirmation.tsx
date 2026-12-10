@@ -18,6 +18,7 @@ export function QspSaveConfirmation({
   confirmation,
   busy,
   error,
+  fileStorage,
   onClose,
   onConfirm,
   finalFocus,
@@ -25,6 +26,7 @@ export function QspSaveConfirmation({
   confirmation: SaveConfirmation;
   busy: boolean;
   error: string;
+  fileStorage: boolean;
   onClose: () => void;
   onConfirm: () => Promise<void>;
   finalFocus: (deleted: boolean) => HTMLElement | null;
@@ -33,6 +35,10 @@ export function QspSaveConfirmation({
   const accepted = useRef(false);
   const deleting = confirmation.kind === "delete";
   const action = deleting ? "Delete save" : "Overwrite save";
+  const location = fileStorage ? "the selected save folder" : "the default save location";
+  const description = deleting
+    ? `This will permanently delete ${confirmation.name} from ${location}.`
+    : `This will replace the contents of ${confirmation.name}.`;
 
   return (
     <AlertDialog
@@ -50,11 +56,7 @@ export function QspSaveConfirmation({
       >
         <AlertDialogHeader>
           <AlertDialogTitle>{action}?</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">
-            {deleting
-              ? `This will permanently delete ${confirmation.name} from Qspira.`
-              : `This will replace the contents of ${confirmation.name}.`}
-          </AlertDialogDescription>
+          <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
           <Alert variant="destructive">

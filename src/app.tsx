@@ -4,6 +4,7 @@ import { QspDialog } from "@/components/qsp-dialog";
 import { QspGamePicker } from "@/components/qsp-game-picker";
 import { QspImagePreview } from "@/components/qsp-image-preview";
 import { QspSaveManager } from "@/components/qsp-saves/qsp-save-manager";
+import { useSaveLocation } from "@/components/qsp-saves/use-save-location";
 import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
 import { QspToolbar } from "@/components/qsp-toolbar";
@@ -40,7 +41,6 @@ function App() {
     pickNativeResources,
     chooseStoryFolder,
     openSaveManager,
-    closeSaveManager,
     setPendingGame,
   } = player;
   const { inlineImage, previewSrc } = player.sceneView;
@@ -100,20 +100,9 @@ function App() {
           suspended={Boolean(dialog || saveManagers.length || pendingSelection)}
         />
       )}
-      {saveSession &&
-        saveManagers.map((request, index) => (
-          <QspSaveManager
-            key={request.id}
-            open={index === saveManagers.length - 1}
-            game={saveSession.game}
-            fileName={fileName}
-            gameName={`${fileName} · QSP ${engineVersion}`}
-            mode={request.mode}
-            onSave={(name, overwrite) => saveSession.save(name, overwrite)}
-            onLoad={(save, fromOtherBuild) => saveSession.load(save, fromOtherBuild)}
-            onClose={() => closeSaveManager(request)}
-          />
-        ))}
+      {saveSession && saveManagers.length > 0 && (
+        <SaveDialogs key={saveSession.desktopPath ?? saveSession.game} player={player} />
+      )}
       {dialog && (
         <QspDialog
           key={dialog.id}
@@ -139,6 +128,25 @@ function App() {
       )}
     </main>
   );
+}
+
+function SaveDialogs({ player }: { player: ReturnType<typeof useQspPlayer> }) {
+  const { saveSession, saveManagers, fileName, engineVersion, closeSaveManager } = player;
+  const saveLocation = useSaveLocation(saveSession?.desktopPath);
+  if (!saveSession) return null;
+  return saveManagers.map((request, index) => (
+    <QspSaveManager
+      key={request.id}
+      open={index === saveManagers.length - 1}
+      game={saveSession.game}
+      gameName={`${fileName} · QSP ${engineVersion}`}
+      mode={request.mode}
+      storage={saveLocation}
+      onSave={(name, overwrite, store) => saveSession.save(name, overwrite, store)}
+      onLoad={(save) => saveSession.load(save)}
+      onClose={() => closeSaveManager(request)}
+    />
+  ));
 }
 
 export default App;

@@ -19,10 +19,9 @@ type SaveListProps = {
   listFailed: boolean;
   busy: boolean;
   mode: SaveManagerProps["mode"];
-  fromOtherBuild: boolean;
   onSelect: (name: string, trigger: HTMLButtonElement) => void;
   onExport: (name: string) => Promise<void>;
-  onDelete: (entry: QspSaveInfo, trigger: HTMLButtonElement) => void;
+  onDelete: (name: string, trigger: HTMLButtonElement) => void;
   onRetry: () => void;
 };
 
@@ -32,14 +31,13 @@ export function QspSaveList({
   listFailed,
   busy,
   mode,
-  fromOtherBuild,
   onSelect,
   onExport,
   onDelete,
   onRetry,
 }: SaveListProps) {
   const saving = mode === "save";
-  const selectLabel = saving ? "Overwrite" : fromOtherBuild ? "Load in current build" : "Load";
+  const selectLabel = saving ? "Overwrite" : "Load";
 
   return (
     <QspScrollArea className="h-72 max-h-[40dvh]" label="Saves">
@@ -96,7 +94,7 @@ export function QspSaveList({
                     aria-haspopup="dialog"
                     aria-label={`Delete ${entry.name}`}
                     disabled={busy}
-                    onClick={(event) => onDelete(entry, event.currentTarget)}
+                    onClick={(event) => onDelete(entry.name, event.currentTarget)}
                   >
                     Delete
                   </Button>

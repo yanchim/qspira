@@ -2,7 +2,7 @@ import type { QspEngine } from "./qsp-engine/contracts.ts";
 import { QspResources } from "./qsp-resources.ts";
 import { gameSaveKey } from "./qsp-save-key.ts";
 import { QspSaveSession, type SaveEvents } from "./qsp-save-session.ts";
-import { getSave, putSave } from "./qsp-saves.ts";
+import { activeSaveStore } from "./qsp-save-store.ts";
 import { openQspWorld } from "./qsp-startup.ts";
 
 type WorldEvents = SaveEvents & {
@@ -24,7 +24,13 @@ export class QspWorldSession {
     this.resources = resources;
   }
 
-  async open(name: string, data: ArrayBuffer, path = name, source = this.resources.paths) {
+  async open(
+    name: string,
+    data: ArrayBuffer,
+    desktopPath?: string,
+    path = name,
+    source = this.resources.paths,
+  ) {
     const key = await gameSaveKey(data, this.engine.id);
     if (!this.active) return;
     await openQspWorld(this.engine, data);
@@ -36,10 +42,12 @@ export class QspWorldSession {
       key,
       this.engine,
       {
-        get: getSave,
-        put: (game, path, bytes, overwrite) => putSave(game, path, bytes, overwrite, name),
+        get: async (game, path) => (await activeSaveStore(desktopPath)).get(game, path),
+        put: async (game, path, bytes, overwrite) =>
+          (await activeSaveStore(desktopPath)).put(game, path, bytes, overwrite),
       },
       this.events,
+      desktopPath,
     );
     this.events.opened(name, this.saves);
   }

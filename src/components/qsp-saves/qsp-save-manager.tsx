@@ -12,8 +12,8 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -21,16 +21,12 @@ import { Input } from "@/components/ui/input";
 
 import { QspSaveConfirmation } from "./qsp-save-confirmation";
 import { QspSaveList } from "./qsp-save-list";
-import { useSaveLocation } from "./use-save-location";
 import { useSaveManager, type SaveManagerProps } from "./use-save-manager";
 
 export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
-  const { gameName, mode, onClose } = props;
+  const { gameName, mode, onClose, storage } = props;
   const {
     entries,
-    builds,
-    source,
-    chooseBuild,
     name,
     changeName,
     error,
@@ -47,8 +43,9 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
     importFile,
     load,
     download,
+    chooseFolder,
+    useAppStorage,
   } = useSaveManager(props);
-  const location = useSaveLocation();
   const title = useRef<HTMLHeadingElement>(null);
   const confirmationTrigger = useRef<HTMLElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -70,35 +67,35 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             {mode === "save" ? "Save game" : "Load game"}
           </DialogTitle>
           <DialogDescription>{gameName}</DialogDescription>
-          <p className="text-sm text-muted-foreground">
-            Save location: {location.label}
-            <span className="block wrap-anywhere select-text">{location.detail}</span>
+          <p aria-live="polite" className="text-sm wrap-anywhere text-muted-foreground">
+            Save location: <span className="select-text">{storage.detail}</span>
           </p>
         </DialogHeader>
-        {mode === "load" && builds.length > 0 && (
-          <Field>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" disabled={busy} />}>
-                Game build · {source === props.game ? "Current" : source.slice(0, 12)}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuRadioGroup value={source} onValueChange={chooseBuild}>
-                  <DropdownMenuRadioItem value={props.game}>Current build</DropdownMenuRadioItem>
-                  {builds.map((build) => (
-                    <DropdownMenuRadioItem key={build.game} value={build.game}>
-                      {build.fileName ?? "Unidentified game"} · {build.game.slice(0, 12)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {source !== props.game && (
-              <p className="text-sm text-muted-foreground">
-                Choose a save compatible with {props.fileName}. New saves belong to the current
-                build.
-              </p>
-            )}
-          </Field>
+        {storage.desktop && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  disabled={busy}
+                />
+              }
+            >
+              Change save location
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => void chooseFolder()}>
+                  Choose folder…
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!storage.folder} onClick={() => void useAppStorage()}>
+                  Default
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         {error && !confirmation && (
           <Alert variant="destructive">
@@ -129,7 +126,7 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
                   }}
                 />
               </Field>
-              <Button disabled={busy || loading || !name.trim()} type="submit">
+              <Button disabled={busy || loading || !storage.store || !name.trim()} type="submit">
                 Save
               </Button>
             </FieldGroup>
@@ -141,7 +138,6 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
           listFailed={listFailed}
           busy={busy}
           mode={mode}
-          fromOtherBuild={source !== props.game}
           onSelect={(name, trigger) => {
             if (mode === "save") {
               confirmationTrigger.current = trigger;
@@ -149,15 +145,15 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             } else void load(name);
           }}
           onExport={download}
-          onDelete={(entry, trigger) => {
+          onDelete={(name, trigger) => {
             confirmationTrigger.current = trigger;
-            selectDelete(entry);
+            selectDelete(name);
           }}
           onRetry={retry}
         />
         <Button
           variant="outline"
-          disabled={busy || loading || source !== props.game}
+          disabled={busy || loading || !storage.store}
           onClick={(event) => {
             confirmationTrigger.current = event.currentTarget;
             picker.current?.click();
@@ -181,6 +177,7 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             confirmation={confirmation}
             busy={busy}
             error={error}
+            fileStorage={Boolean(storage.folder)}
             onClose={cancelConfirmation}
             onConfirm={confirm}
             finalFocus={(deleted) =>

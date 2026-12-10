@@ -17,6 +17,7 @@ import { desktopChannels } from "../src/shared/desktop";
 import { registerExternalLinks } from "./external-links";
 import { registerProtocols } from "./protocols";
 import { QspFiles } from "./qsp-files";
+import { registerSaveHandlers } from "./save-handlers";
 
 app.setName("Qspira");
 
@@ -101,11 +102,6 @@ function registerTitleBarHandler() {
 }
 
 function registerFileHandlers() {
-  ipcMain.handle(desktopChannels.getSaveDirectory, (event) => {
-    validateSender(event);
-    const profile = event.sender.session.storagePath;
-    return profile && join(profile, "IndexedDB");
-  });
   ipcMain.handle(desktopChannels.pickQspFile, async (event) => {
     const window = validateSender(event);
     const access = files;
@@ -260,6 +256,7 @@ app
     registerProtocols(join(import.meta.dirname, "../renderer"), () => files);
     registerTitleBarHandler();
     registerFileHandlers();
+    registerSaveHandlers(validateSender, (path) => files.saveGamePath(path));
     registerExternalLinks(validateSender);
     session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) =>
       canUseFullscreen(webContents, permission, details),

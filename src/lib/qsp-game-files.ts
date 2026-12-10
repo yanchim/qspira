@@ -25,6 +25,7 @@ export function nativeFolder(api: DesktopApi, folder: DesktopFolder): ResourceFo
 export function nativeGame(api: DesktopApi, file: DesktopQspFile): QspGameSource {
   return {
     name: file.name,
+    desktopPath: file.path,
     read: () => api.readFile(file.path),
     folder: nativeFolder(api, file.folder),
     release: releaseAccess(api, file.access),

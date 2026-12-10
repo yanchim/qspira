@@ -1,4 +1,3 @@
-import { sameSaveEngine } from "./qsp-save-key.ts";
 import type { QspSave } from "./qsp-saves";
 
 export type SaveMode = "save" | "load";
@@ -22,6 +21,7 @@ export type SaveEvents = {
 /** Owns save requests and their library for one loaded world. */
 export class QspSaveSession {
   readonly game: string;
+  readonly desktopPath?: string;
   private engine: SaveEngine;
   private store: SaveStore;
   private events: SaveEvents;
@@ -30,7 +30,14 @@ export class QspSaveSession {
   private loadWarnings?: Set<string>;
   private pending: SaveCompletion[] = [];
 
-  constructor(game: string, engine: SaveEngine, store: SaveStore, events: SaveEvents) {
+  constructor(
+    game: string,
+    engine: SaveEngine,
+    store: SaveStore,
+    events: SaveEvents,
+    desktopPath?: string,
+  ) {
+    this.desktopPath = desktopPath;
     this.game = game;
     this.engine = engine;
     this.store = store;
@@ -65,33 +72,36 @@ export class QspSaveSession {
     if (!this.active) throw new Error("This game session has ended.");
   }
 
-  async save(name: string, overwrite: boolean) {
+  async save(name: string, overwrite: boolean, store: Pick<SaveStore, "put"> = this.store) {
     this.requireActive();
     if (!this.pending.length && this.engine.readVariable("nosave"))
       throw new Error("Manual saving is disabled by the game.");
     try {
-      await this.write(name, overwrite);
+      await this.write(name, overwrite, store);
     } finally {
       this.finishReplacedRequest();
     }
   }
 
-  private async write(name: string, overwrite: boolean) {
+  private async write(
+    name: string,
+    overwrite: boolean,
+    store: Pick<SaveStore, "put"> = this.store,
+  ) {
     const errors = this.errors;
     const data = await this.engine.saveGame();
     this.requireActive();
     if (this.errors !== errors || !data) throw new Error("The game could not create a save.");
-    await this.store.put(this.game, name, data, overwrite);
+    await store.put(this.game, name, data, overwrite);
     if (this.active) {
       this.events.status(`Saved ${name}.`);
       this.events.notify?.("success", "Game saved", name);
     }
   }
 
-  async load(save: QspSave, fromOtherBuild = false) {
+  async load(save: QspSave) {
     this.requireActive();
-    if (save.game !== this.game && !(fromOtherBuild && sameSaveEngine(save.game, this.game)))
-      throw new Error("Open the matching game first.");
+    if (save.game !== this.game) throw new Error("Open the matching game first.");
     const warnings = new Set<string>();
     const outer = this.loadWarnings;
     this.loadWarnings = warnings;

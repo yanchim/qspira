@@ -3,7 +3,11 @@ import { contextBridge, ipcRenderer } from "electron";
 import { desktopChannels, type DesktopApi } from "../src/shared/desktop";
 
 const api: DesktopApi = {
-  getSaveDirectory: () => ipcRenderer.invoke(desktopChannels.getSaveDirectory),
+  getSaveLocation: (gamePath) => ipcRenderer.invoke(desktopChannels.getSaveLocation, gamePath),
+  pickSaveFolder: (gamePath) => ipcRenderer.invoke(desktopChannels.pickSaveFolder, gamePath),
+  resetSaveFolder: (gamePath) => ipcRenderer.invoke(desktopChannels.resetSaveFolder, gamePath),
+  useSaveFiles: (gamePath, folder, operation, ...args) =>
+    ipcRenderer.invoke(desktopChannels.useSaveFiles, gamePath, folder, operation, ...args),
   openExternal: (url) => ipcRenderer.invoke(desktopChannels.openExternal, url),
   pickQspFile: () => ipcRenderer.invoke(desktopChannels.pickQspFile),
   pickQspLibrary: (root, directory) =>

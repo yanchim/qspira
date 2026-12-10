@@ -1,39 +1,8 @@
 import { saveTransaction } from "./qsp-save-database.ts";
-import { sameSaveEngine } from "./qsp-save-key.ts";
 
 export type QspSave = { game: string; name: string; updatedAt: number; data: ArrayBuffer };
 
-export type QspSaveInfo = Omit<QspSave, "data">;
-
-export type SaveBuild = { game: string; fileName?: string };
-
-export async function otherSaveBuilds(current: string, fileName: string): Promise<SaveBuild[]> {
-  const builds: SaveBuild[] = [];
-  await saveTransaction(
-    "readonly",
-    (store) => {
-      const names = store.transaction.objectStore("builds");
-      const request = store.index("game").openKeyCursor(null, "nextunique");
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        const game = String(cursor.key);
-        if (game !== current && sameSaveEngine(game, current)) {
-          const lookup = names.get(game);
-          lookup.onsuccess = () => {
-            const name: string | undefined = lookup.result;
-            if (!name || name.toLowerCase() === fileName.toLowerCase())
-              builds.push({ game, fileName: name });
-          };
-        }
-        cursor.continue();
-      };
-      return request;
-    },
-    true,
-  );
-  return builds;
-}
+export type QspSaveInfo = Omit<QspSave, "game" | "data"> & { fileName?: string };
 
 export function saveName(path: string, fallback = "Save"): string {
   const name = path.replace(/\\/g, "/").split("/").pop()?.trim() || fallback.replace(/\.qsp$/i, "");
@@ -64,7 +33,7 @@ export async function listSaves(game: string): Promise<QspSaveInfo[]> {
       if (!cursor) return;
       const [, name] = cursor.primaryKey as [string, string];
       const [, updatedAt] = cursor.key as [string, number];
-      saves.push({ game, name, updatedAt });
+      saves.push({ name, updatedAt });
       cursor.continue();
     };
     return request;
@@ -85,18 +54,10 @@ export async function putSave(
   name: string,
   data: ArrayBuffer,
   overwrite = true,
-  fileName?: string,
 ): Promise<void> {
   if (!game || !data.byteLength) throw new Error("No game or save data available.");
   const entry: QspSave = { game, name: savePath(name), updatedAt: Date.now(), data };
-  await saveTransaction(
-    "readwrite",
-    (store) => {
-      if (fileName) store.transaction.objectStore("builds").put(fileName, game);
-      return overwrite ? store.put(entry) : store.add(entry);
-    },
-    Boolean(fileName),
-  );
+  await saveTransaction("readwrite", (store) => (overwrite ? store.put(entry) : store.add(entry)));
 }
 
 export function exportSave(data: ArrayBuffer, name: string) {

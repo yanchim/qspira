@@ -186,7 +186,7 @@ export function bindQspEvents({
           return api.openGame(data, false);
         }
         const name = typeof file === "string" ? file.split(/[\\/]/).at(-1)! : file.name;
-        return world.open(name, data, path, source);
+        return world.open(name, data, typeof file === "string" ? file : undefined, path, source);
       })
       .catch((error) => {
         if (current()) reportFailure(`Could not open ${path}: ${String(error)}`);

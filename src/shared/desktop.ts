@@ -1,3 +1,5 @@
+import type { QspSave, QspSaveInfo } from "../lib/qsp-saves.ts";
+
 export type DesktopFolder = {
   access: number;
   root: string;
@@ -13,9 +15,30 @@ export type DesktopQspFile = {
 
 export type Theme = "system" | "light" | "dark";
 
+export type DesktopSaveLocation = {
+  gamePath: string;
+  appData: string | null;
+  folder: string | null;
+};
+
+type SaveOperations = {
+  list: { args: []; result: QspSaveInfo[] };
+  get: { args: [name: string]; result: Omit<QspSave, "game"> | undefined };
+  put: { args: [name: string, data: ArrayBuffer, overwrite: boolean]; result: "saved" | "exists" };
+  delete: { args: [name: string]; result: void };
+};
+
 export type DesktopApi = {
   setTitleBarColors?: (background: string, foreground: string, theme: Theme) => Promise<void>;
-  getSaveDirectory: () => Promise<string | null>;
+  getSaveLocation: (gamePath: string) => Promise<DesktopSaveLocation>;
+  pickSaveFolder: (gamePath: string) => Promise<DesktopSaveLocation | null>;
+  resetSaveFolder: (gamePath: string) => Promise<DesktopSaveLocation>;
+  useSaveFiles: <Operation extends keyof SaveOperations>(
+    gamePath: string,
+    folder: string,
+    operation: Operation,
+    ...args: SaveOperations[Operation]["args"]
+  ) => Promise<SaveOperations[Operation]["result"]>;
   openExternal: (url: string) => Promise<void>;
   pickQspFile: () => Promise<DesktopQspFile | null>;
   pickQspLibrary: (root: string, directory: string) => Promise<string | null>;
@@ -27,7 +50,10 @@ export type DesktopApi = {
 
 export const desktopChannels = {
   setTitleBarColors: "qsp:set-title-bar-colors",
-  getSaveDirectory: "qsp:save-directory",
+  getSaveLocation: "qsp:save-location",
+  pickSaveFolder: "qsp:pick-save-folder",
+  resetSaveFolder: "qsp:reset-save-folder",
+  useSaveFiles: "qsp:use-save-files",
   openExternal: "qsp:open-external",
   pickQspFile: "qsp:pick-file",
   pickQspLibrary: "qsp:pick-library",

@@ -1,5 +1,5 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from "node:path";
 
 import { resourcePath } from "../src/lib/qsp-resource-path.ts";
 import type { DesktopFolder, DesktopQspFile } from "../src/shared/desktop.ts";
@@ -35,6 +35,7 @@ let nextGrant = 0;
 
 export class QspFiles {
   private readonly grants = new Map<number, { path: string; folder: boolean }>();
+  private readonly openedFiles = new Map<string, string>();
   qspDirectory: string | undefined;
 
   private grant(path: string, folder: boolean): number {
@@ -49,6 +50,7 @@ export class QspFiles {
 
   clear() {
     this.grants.clear();
+    this.openedFiles.clear();
   }
 
   private hasRoot(root: string) {
@@ -143,9 +145,18 @@ export class QspFiles {
     }
   }
 
+  saveGamePath(requested: unknown) {
+    const path = typeof requested === "string" && this.openedFiles.get(normalize(requested));
+    if (!path) throw new Error("Open the game before accessing its saves.");
+    return path;
+  }
+
   async readFile(requested: unknown): Promise<ArrayBuffer> {
+    if (typeof requested !== "string") throw new Error("Invalid file path.");
     const path = await this.resolveFile(requested);
     const bytes = await readFile(path);
+    this.openedFiles.set(normalize(requested), path);
+    this.openedFiles.set(path, path);
     const { buffer, byteOffset, byteLength } = bytes;
     return byteOffset === 0 && byteLength === buffer.byteLength
       ? buffer

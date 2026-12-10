@@ -8,7 +8,6 @@ async function openSaveDatabase(): Promise<IDBDatabase> {
         const store = request.result.createObjectStore("saves", { keyPath: ["game", "name"] });
         store.createIndex("game", "game");
       }
-      if (event.oldVersion < 2) request.result.createObjectStore("builds");
       if (event.oldVersion < 3) {
         const store = request.transaction!.objectStore("saves");
         store.createIndex("gameUpdatedAt", ["game", "updatedAt"]);
@@ -34,12 +33,11 @@ async function openSaveDatabase(): Promise<IDBDatabase> {
 export async function saveTransaction<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
-  includeBuilds = false,
 ): Promise<T> {
   const db = await openSaveDatabase();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(includeBuilds ? ["saves", "builds"] : "saves", mode);
+      const tx = db.transaction("saves", mode);
       let request: IDBRequest<T> | undefined;
       tx.oncomplete = () => resolve(request!.result);
       tx.onabort = () =>

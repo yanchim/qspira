@@ -1,32 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { notify } from "@/lib/notifications";
-import {
-  deleteSave,
-  exportSave,
-  getSave,
-  listSaves,
-  otherSaveBuilds,
-  putSave,
-  saveName,
-  savePath,
-  type QspSave,
-  type QspSaveInfo,
-  type SaveBuild,
-} from "@/lib/qsp-saves";
+import type { QspSaveStore } from "@/lib/qsp-save-store";
+import { exportSave, saveName, savePath, type QspSave, type QspSaveInfo } from "@/lib/qsp-saves";
+
+import type { SaveLocation } from "./use-save-location";
 
 export type SaveManagerProps = {
   game: string;
   gameName: string;
-  fileName: string;
   mode: "save" | "load";
-  onSave: (name: string, overwrite: boolean) => Promise<void>;
-  onLoad: (save: QspSave, fromOtherBuild: boolean) => Promise<void>;
+  storage: SaveLocation;
+  onSave: (name: string, overwrite: boolean, store: QspSaveStore) => Promise<void>;
+  onLoad: (save: QspSave) => Promise<void>;
   onClose: () => void;
 };
 export type SaveConfirmation =
   | { kind: "overwrite"; name: string; data?: ArrayBuffer }
-  | { kind: "delete"; name: string; game: string };
+  | { kind: "delete"; name: string; fileName?: string; game: string };
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "";
 }
@@ -38,31 +29,31 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function useSaveManager({
-  game,
-  fileName,
-  mode,
-  onSave,
-  onLoad,
-  onClose,
-}: SaveManagerProps) {
-  const [builds, setBuilds] = useState<SaveBuild[]>([]);
-  const [source, setSource] = useState(game);
+export function useSaveManager({ game, storage, onSave, onLoad, onClose }: SaveManagerProps) {
+  const { store } = storage;
   const [entries, setEntries] = useState<QspSaveInfo[]>([]);
+  const [listedStore, setListedStore] = useState<QspSaveStore>();
   const [name, setName] = useState(() => `Save ${new Date().toISOString().replace(/[:.]/g, "-")}`);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
-  const [confirmation, setConfirmation] = useState<SaveConfirmation | null>(null);
+  const [pending, setPending] = useState<{ store: QspSaveStore; confirmation: SaveConfirmation }>();
+  const confirmation = pending?.store === store ? (pending?.confirmation ?? null) : null;
   const running = useRef(false);
   const active = useRef(true);
 
+  function setConfirmation(value: SaveConfirmation | null) {
+    setPending(value && store ? { store, confirmation: value } : undefined);
+  }
+
   const listRequest = useRef(0);
   const refresh = useCallback(() => {
+    if (!store) return;
     const request = ++listRequest.current;
     const current = () => active.current && request === listRequest.current;
-    return listSaves(source)
+    return store
+      .list(game)
       .then((saves) => {
         if (current()) {
           setEntries(saves);
@@ -77,35 +68,12 @@ export function useSaveManager({
         }
       })
       .finally(() => {
-        if (current()) setLoading(false);
+        if (current()) {
+          setListedStore(store);
+          setLoading(false);
+        }
       });
-  }, [source]);
-
-  useEffect(() => {
-    if (mode !== "load") return;
-    let current = true;
-    void otherSaveBuilds(game, fileName).then(
-      (values) => {
-        if (current) setBuilds(values);
-      },
-      (failure) => {
-        if (current) setError(errorMessage(failure));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [mode, game, fileName]);
-
-  function chooseBuild(key: string) {
-    if (key === source) return;
-    listRequest.current++;
-    setLoading(true);
-    setEntries([]);
-    setError("");
-    setConfirmation(null);
-    setSource(key);
-  }
+  }, [game, store]);
 
   useEffect(() => {
     active.current = true;
@@ -144,9 +112,14 @@ export function useSaveManager({
     setName(value);
     setConfirmation({ kind: "overwrite", name: value });
   }
-  function selectDelete(entry: QspSaveInfo) {
+  function selectDelete(name: string) {
     setError("");
-    setConfirmation({ kind: "delete", name: entry.name, game: entry.game });
+    const entry = entries.find((entry) => entry.name === name);
+    if (entry) setConfirmation({ kind: "delete", ...entry, game });
+  }
+  function requireStore() {
+    if (!store) throw new Error("Save storage is unavailable.");
+    return store;
   }
   function save() {
     return run(async () => {
@@ -160,7 +133,7 @@ export function useSaveManager({
         return;
       }
       try {
-        await onSave(target, false);
+        await onSave(target, false, requireStore());
         if (active.current) onClose();
       } catch (failure) {
         if (errorName(failure) !== "ConstraintError") throw failure;
@@ -175,7 +148,7 @@ export function useSaveManager({
       const target = saveName(file.name);
       const data = await file.arrayBuffer();
       try {
-        await putSave(game, target, data, false, fileName);
+        await requireStore().put(game, target, data, false);
         await refresh();
       } catch (failure) {
         if (errorName(failure) !== "ConstraintError") throw failure;
@@ -184,7 +157,7 @@ export function useSaveManager({
     });
   }
   async function read(name: string) {
-    const save = await getSave(source, name);
+    const save = await requireStore().get(game, name);
     if (!save)
       throw new Error("Save file no longer exists. Reopen the save manager to refresh the list.");
     return save;
@@ -193,7 +166,7 @@ export function useSaveManager({
     return run(async () => {
       const save = await read(name);
       if (active.current) {
-        await onLoad(save, source !== game);
+        await onLoad(save);
         if (active.current) onClose();
       }
     });
@@ -209,39 +182,31 @@ export function useSaveManager({
       if (!confirmation) return;
       if (confirmation.kind === "overwrite") {
         if (confirmation.data) {
-          await putSave(game, confirmation.name, confirmation.data, true, fileName);
+          await requireStore().put(game, confirmation.name, confirmation.data, true);
           await refresh();
           if (active.current) setConfirmation(null);
         } else {
-          await onSave(confirmation.name, true);
+          await onSave(confirmation.name, true, requireStore());
           if (active.current) onClose();
         }
         return;
       }
-      await deleteSave(confirmation.game, confirmation.name);
+      await requireStore().delete(confirmation.game, confirmation.fileName ?? confirmation.name);
       if (!active.current) return;
       notify("success", "Save deleted", confirmation.name);
-      const remaining = await refresh();
-      if (!active.current) return;
-      setConfirmation(null);
-      if (confirmation.game !== game && remaining?.length === 0) {
-        setBuilds((values) => values.filter((build) => build.game !== confirmation.game));
-        chooseBuild(game);
-      }
+      await refresh();
+      if (active.current) setConfirmation(null);
     });
   }
 
   return {
-    builds,
-    source,
-    chooseBuild,
-    entries,
+    entries: listedStore === store ? entries : [],
     name,
     changeName: setName,
-    error,
+    error: error || storage.error,
     busy,
-    loading,
-    listFailed,
+    loading: !storage.error && (loading || listedStore !== store),
+    listFailed: listedStore === store && listFailed,
     confirmation,
     selectOverwrite,
     selectDelete,
@@ -252,5 +217,7 @@ export function useSaveManager({
     importFile,
     load,
     download,
+    chooseFolder: () => run(storage.chooseFolder),
+    useAppStorage: () => run(storage.useAppStorage),
   };
 }

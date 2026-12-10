@@ -18,6 +18,7 @@ import { formatQspError, restartQspGame } from "./qsp-startup";
 import { QspWorldSession } from "./qsp-world-session";
 
 export type QspGameSource = {
+  desktopPath?: string;
   name: string;
   read: () => Promise<ArrayBuffer>;
   folder: ResourceFolder;
@@ -169,7 +170,7 @@ export class QspPlayerRuntime {
       world = nextWorld;
 
       // Keep playing the current world until the new file has been accepted.
-      await world.open(game.name, data);
+      await world.open(game.name, data, game.desktopPath);
       if (!selected()) return;
       const scheduler = new QspScheduler(() => {
         if (!engineApi.busy)

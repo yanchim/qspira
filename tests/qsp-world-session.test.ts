@@ -4,7 +4,6 @@ import test from "node:test";
 
 import { adaptQspEngine, type RawQspEngine } from "../src/lib/qsp-engine/adapter.ts";
 import type { EngineId, QspErrorData } from "../src/lib/qsp-engine/contracts.ts";
-import { sameSaveEngine } from "../src/lib/qsp-save-key.ts";
 import { QspWorldSession } from "../src/lib/qsp-world-session.ts";
 
 for (const engine of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
@@ -38,16 +37,13 @@ for (const engine of ["legacy", "modern"] as const satisfies readonly EngineId[]
     await assert.rejects(world.open("Invalid.qsp", new ArrayBuffer(0)), /Invalid game/);
     assert.equal(world.saves, first);
     assert.equal(world.name, "Apple.qsp");
-    const opening = world.open("Berry.qsp", b, "chapters/Berry.qsp");
+    const opening = world.open("Berry.qsp", b, "/games/chapters/Berry.qsp", "chapters/Berry.qsp");
     world.resources.replace([["poster.png", "/replacement/poster.png"]]);
     await opening;
     assert.equal(world.resources.get("poster.png"), "/replacement/poster.png");
     assert.equal(world.name, "Berry.qsp");
+    assert.equal(world.saves?.desktopPath, "/games/chapters/Berry.qsp");
     assert.equal(world.saves?.game, expected(b));
-    assert.ok(sameSaveEngine(first.game, expected(b)));
-    assert.ok(
-      !sameSaveEngine(first.game, engine === "legacy" ? expected(b) + ":modern" : "bare-hash"),
-    );
     await assert.rejects(first.save("same.sav", true), /session has ended/);
     const late = world.open("Apple.qsp", a);
     world.dispose();

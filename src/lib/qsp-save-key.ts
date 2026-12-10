@@ -10,7 +10,3 @@ export async function gameSaveKey(data: ArrayBuffer, engine: EngineId): Promise<
   ).join("");
   return engine === "legacy" ? hash : hash + modernSuffix;
 }
-
-export function sameSaveEngine(first: string, second: string): boolean {
-  return first.endsWith(modernSuffix) === second.endsWith(modernSuffix);
-}

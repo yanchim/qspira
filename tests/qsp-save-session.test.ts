@@ -169,13 +169,6 @@ test("a save from another game is rejected before it reaches the engine", async 
   assert.deepEqual(events, []);
 });
 
-test("cross-build loads require an explicit selection from the same engine and do not rewrite the save", async () => {
-  const { session, events } = setup();
-  await assert.rejects(session.load({ ...entry, game: "game-b:modern" }, true), /matching game/);
-  await session.load({ ...entry, game: "game-b" }, true);
-  assert.deepEqual(events, ["engine.load", "Loaded quick.sav."]);
-});
-
 test("NOSAVE blocks manual saves but permits both forms of script SAVEGAME", async () => {
   const { session, engine, events, prompts } = setup();
   engine.readVariable = () => 1;
