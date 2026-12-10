@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { QspDialog } from "@/components/qsp-dialog";
 import { QspGamePicker } from "@/components/qsp-game-picker";
 import { QspImagePreview } from "@/components/qsp-image-preview";
@@ -9,10 +11,16 @@ import { QspWorkspace } from "@/components/qsp-workspace";
 import { useSoundSettings } from "@/components/sound-settings-provider";
 import { Card } from "@/components/ui/card";
 import { useQspPlayer } from "@/hooks/use-qsp-player";
+import {
+  readHiddenWorkspaceWindows,
+  saveHiddenWorkspaceWindows,
+  type WorkspaceWindowId,
+} from "@/lib/qsp-workspace-preferences";
 
 function App() {
   const { gameAudioMuted } = useSoundSettings();
   const player = useQspPlayer(gameAudioMuted);
+  const [hiddenWindows, setHiddenWindows] = useState(readHiddenWorkspaceWindows);
   const {
     enginePreference,
     setEnginePreference,
@@ -37,6 +45,12 @@ function App() {
   } = player;
   const { inlineImage, previewSrc } = player.sceneView;
 
+  function setWindowVisible(id: WorkspaceWindowId, visible: boolean) {
+    const next = visible ? hiddenWindows.filter((window) => window !== id) : [...hiddenWindows, id];
+    setHiddenWindows(next);
+    saveHiddenWorkspaceWindows(next);
+  }
+
   return (
     <main className="player flex h-dvh min-h-[480px] flex-col overflow-hidden bg-background text-foreground">
       <h1 className="sr-only">Qspira</h1>
@@ -57,6 +71,8 @@ function App() {
           chooseStoryFolder,
           setPendingGame,
           openSaveManager,
+          hiddenWindows,
+          setWindowVisible,
         }}
       />
 
@@ -67,7 +83,7 @@ function App() {
         viewportClassName="[&>*]:min-h-full lg:[&>*]:h-full"
       >
         {fileName ? (
-          <QspWorkspace player={player} inlineImage={inlineImage} />
+          <QspWorkspace player={player} inlineImage={inlineImage} hiddenWindows={hiddenWindows} />
         ) : (
           <QspStory empty>
             <QspStoryEmpty

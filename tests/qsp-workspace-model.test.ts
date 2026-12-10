@@ -13,7 +13,7 @@ import {
 } from "../src/lib/qsp-workspace-model.ts";
 import type { PanelPositions } from "../src/lib/qsp-workspace-preferences.ts";
 
-const allVisible = { info: true, objects: true, choices: true };
+const allVisible = { story: true, info: true, objects: true, choices: true };
 const sizes = { left: 256, right: 288, top: 168, bottom: 192 };
 const controlsBelowPositions: PanelPositions = {
   left: [],
@@ -50,6 +50,7 @@ test("the workspace projects game visibility and labels the command pane", () =>
     { ...allVisible, info: false, objects: false },
     true,
   );
+  assert.ok(projected);
   assert.deepEqual(tabGroups(projected.root), [["story"], ["choices"]]);
   assert.match(JSON.stringify(projected), /"title":"Input"/);
   assert.deepEqual(tabGroups(preset.root), [["story"], ["objects"], ["choices"], ["info"]]);
@@ -59,6 +60,7 @@ test("restoring a hidden side pane preserves a native tab merge", () => {
   const preset = createWorkspaceModel(controlsBelowPositions, sizes);
   const visibility = { ...allVisible, info: false };
   const next = projectWorkspaceModel(preset, visibility, false);
+  assert.ok(next);
   assert.equal(next.root.type, "split");
   const [story, bottom] = next.root.children;
   assert.equal(bottom.type, "split");
@@ -70,10 +72,9 @@ test("restoring a hidden side pane preserves a native tab merge", () => {
 
   const full = keepHiddenWorkspacePanels(moved, preset, visibility);
   assert.deepEqual(tabGroups(full.root), [["story"], ["choices", "objects"], ["info"]]);
-  assert.deepEqual(tabGroups(projectWorkspaceModel(full, visibility, false).root), [
-    ["story"],
-    ["choices", "objects"],
-  ]);
+  const projection = projectWorkspaceModel(full, visibility, false);
+  assert.ok(projection);
+  assert.deepEqual(tabGroups(projection.root), [["story"], ["choices", "objects"]]);
   assert.equal(full.root.type, "split");
   assert.equal(full.root.orientation, "horizontal");
 
@@ -85,6 +86,7 @@ test("restoring a hidden side pane preserves a native tab merge", () => {
 test("a game-hidden tab returns in its group after another tab is selected", () => {
   const preset = createWorkspaceModel(controlsBelowPositions, sizes);
   const model = projectWorkspaceModel(preset, allVisible, false);
+  assert.ok(model);
   const root = model.root;
   assert.equal(root.type, "split");
   const [center, info] = root.children;
@@ -104,6 +106,7 @@ test("a game-hidden tab returns in its group after another tab is selected", () 
   };
   const visibility = { ...allVisible, info: false };
   const next = projectWorkspaceModel(grouped, visibility, false);
+  assert.ok(next);
   const modelWithHidden = keepHiddenWorkspacePanels(next, grouped, visibility);
   assert.deepEqual(tabGroups(modelWithHidden.root), [["story"], ["choices", "info", "objects"]]);
 });
@@ -167,6 +170,7 @@ test("moving the last visible bottom tab leaves the hidden tab beside Main", () 
   assert.equal(restoredCenter.children[1].size, bottom.size);
   assert.deepEqual(tabGroups(right), [["objects", "choices"]]);
   const projected = projectWorkspaceModel(restored, visibility, false);
+  assert.ok(projected);
   assert.equal(projected.root.type, "split");
   assert.deepEqual(tabGroups(projected.root), [["story"], ["objects", "choices"]]);
   assert.equal(projected.root.children[1].size, objects.size);
@@ -204,6 +208,7 @@ test("restoring a hidden bottom tab keeps the outer resize and the inner proport
   };
   const visibility = { ...allVisible, info: false };
   const projected = projectWorkspaceModel(previous, visibility, false);
+  assert.ok(projected);
   assert.equal(projected.root.type, "split");
   const [projectedCenter, projectedRight] = projected.root.children;
   assert.equal(projectedCenter.type, "split");
@@ -238,7 +243,40 @@ test("restoring a hidden bottom tab keeps the outer resize and the inner proport
     restoredBottom.children.map(({ size }) => size),
     [60, 40],
   );
-  assert.deepEqual(projectWorkspaceModel(restored, visibility, false).root, resized.root);
+  assert.deepEqual(projectWorkspaceModel(restored, visibility, false)?.root, resized.root);
+});
+
+test("hiding Main keeps the other docks available and permits an empty workspace", () => {
+  const model = readWorkspaceModel();
+  const projected = projectWorkspaceModel(model, { ...allVisible, story: false }, false);
+  assert.ok(projected);
+  assert.deepEqual(tabGroups(projected.root), [["choices"], ["info"], ["objects"]]);
+  const empty = { story: false, info: false, objects: false, choices: false };
+  assert.equal(projectWorkspaceModel(model, empty, false), null);
+});
+
+test("hidden panels are saved when none of the visible tabs remain in their original group", () => {
+  const model = readWorkspaceModel();
+  const visibility = { story: false, info: true, objects: true, choices: false };
+  const projected = projectWorkspaceModel(model, visibility, false);
+  assert.ok(projected);
+  assert.equal(projected.root.type, "split");
+  const next = {
+    ...projected,
+    root: {
+      ...projected.root,
+      children: projected.root.children
+        .toReversed()
+        .map((child) => ({ ...child, id: `${child.id}-moved` })),
+    },
+  };
+  const merged = keepHiddenWorkspacePanels(next, model, visibility);
+  const restored = restoreWorkspaceModel(merged);
+  assert.ok(restored);
+  assert.deepEqual(tabGroups(projectWorkspaceModel(restored, visibility, false)!.root), [
+    ["objects"],
+    ["info"],
+  ]);
 });
 
 test("a saved model restores current pane names and requires all four panes", () => {

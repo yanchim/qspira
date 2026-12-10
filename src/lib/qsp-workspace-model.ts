@@ -18,7 +18,7 @@ import {
 } from "./qsp-workspace-preferences.ts";
 
 export type WorkspacePane = WorkspacePanelId | "story";
-export type WorkspaceVisibility = Record<WorkspacePanelId, boolean>;
+export type WorkspaceVisibility = Record<WorkspacePane, boolean>;
 type Model = WorkspaceModelInput<WorkspacePane>;
 type Node = WorkspaceNodeInput<WorkspacePane>;
 
@@ -103,24 +103,23 @@ export function saveWorkspaceModel(model: Model) {
 }
 
 function isVisible(tab: TabNode<WorkspacePane>, visible: WorkspaceVisibility) {
-  return tab.data === "story" || visible[tab.data];
+  return visible[tab.data];
 }
 
 export function projectWorkspaceModel(
   model: Model,
   visible: WorkspaceVisibility,
   inputOnly: boolean,
-): Model {
-  return (
-    normalizeWorkspaceModel<WorkspacePane>(model, {
-      mapTab: (tab) => {
-        if (!isVisible(tab, visible)) return null;
-        return tab.data === "choices"
-          ? { ...tab, title: inputOnly ? workspacePanels.input : workspacePanels.choices }
-          : tab;
-      },
-    }) ?? { version: 1, root: panel("story") }
-  );
+): Model | null {
+  if (!Object.values(visible).some(Boolean)) return null;
+  return normalizeWorkspaceModel<WorkspacePane>(model, {
+    mapTab: (tab) => {
+      if (!isVisible(tab, visible)) return null;
+      return tab.data === "choices"
+        ? { ...tab, title: inputOnly ? workspacePanels.input : workspacePanels.choices }
+        : tab;
+    },
+  });
 }
 
 function tabsIn(node: Node): TabNode<WorkspacePane>[] {
@@ -176,16 +175,18 @@ export function keepHiddenWorkspacePanels(
   }
   indexGroups(next.root);
 
-  function anchors(node: Node): TabNode<WorkspacePane>[] {
-    if (node.type === "split") return node.children.flatMap(anchors);
+  function anchors(node: Node, matchGroup: boolean): TabNode<WorkspacePane>[] {
+    if (node.type === "split") return node.children.flatMap((child) => anchors(child, matchGroup));
     // A moved tab must not pull along other panels from its former dock.
     return node.tabs.filter(
-      (tab) => currentGroups.has(tab.id) && currentGroups.get(tab.id) === node.id,
+      (tab) => currentGroups.has(tab.id) && (!matchGroup || currentGroups.get(tab.id) === node.id),
     );
   }
+  // With Main hidden, every remaining tab can leave its previous group.
+  const matchGroup = anchors(previous.root, true).length > 0;
 
   function restore(current: Node, saved: Node): Node {
-    const visibleTabs = anchors(saved);
+    const visibleTabs = anchors(saved, matchGroup);
     if (saved.type === "tabset") {
       const hiddenTabs = saved.tabs.filter((tab) => !isVisible(tab, visible));
       if (!hiddenTabs.length || !visibleTabs.length) return current;
@@ -202,7 +203,7 @@ export function keepHiddenWorkspacePanels(
 
     const branches = saved.children.map((child) => ({
       child,
-      anchors: anchors(child),
+      anchors: anchors(child, matchGroup),
     }));
     const shown = branches.filter((branch) => branch.anchors.length);
     if (!shown.length) return current;

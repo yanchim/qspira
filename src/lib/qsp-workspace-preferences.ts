@@ -6,6 +6,9 @@ export const workspacePanels = {
   input: "Input",
 } as const;
 
+export type WorkspaceWindowId = keyof typeof workspacePanels;
+export const workspaceWindowIds = Object.keys(workspacePanels) as WorkspaceWindowId[];
+
 export const workspaceRegions = {
   left: "Left",
   right: "Right",
@@ -41,12 +44,27 @@ const defaultRegionSizes: RegionSizes = {
 
 const positionKey = "qspira-panel-positions";
 const sizeKey = "qspira-panel-sizes";
+const hiddenWindowsKey = "qspira-hidden-windows";
 
 function readPreference(key: string) {
   try {
     return JSON.parse(window.localStorage.getItem(key) ?? "null");
   } catch {
     return null;
+  }
+}
+
+export function readHiddenWorkspaceWindows(): WorkspaceWindowId[] {
+  const saved = readPreference(hiddenWindowsKey);
+  if (Array.isArray(saved)) return workspaceWindowIds.filter((id) => saved.includes(id));
+  return readPreference("qspira-show-objects") === false ? ["objects"] : [];
+}
+
+export function saveHiddenWorkspaceWindows(hidden: WorkspaceWindowId[]) {
+  try {
+    window.localStorage.setItem(hiddenWindowsKey, JSON.stringify(hidden));
+  } catch {
+    // Keep the current session usable when storage is unavailable.
   }
 }
 

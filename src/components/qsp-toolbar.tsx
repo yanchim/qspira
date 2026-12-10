@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 
 import { QspEnginePicker } from "@/components/qsp-engine-picker";
 import { QspFileControls } from "@/components/qsp-file-controls";
+import { QspWindowMenu } from "@/components/qsp-window-menu";
 import { SoundSettings } from "@/components/sound-settings";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -13,18 +14,19 @@ import type { EnginePreference } from "@/lib/qsp-engine/contracts";
 import type { SaveMode } from "@/lib/qsp-save-session";
 const native = Boolean(desktop);
 
-type Props = ComponentProps<typeof QspFileControls> & {
-  enginePreference: EnginePreference;
-  setEnginePreference: (value: EnginePreference) => void;
-  busy: boolean;
-  fileName: string;
-  engineVersion: string;
-  status: string;
-  resourcesLoaded: boolean;
-  gameReady: boolean;
-  manualSaveDisabled: boolean;
-  openSaveManager: (mode: SaveMode) => void;
-};
+type Props = ComponentProps<typeof QspFileControls> &
+  ComponentProps<typeof QspWindowMenu> & {
+    enginePreference: EnginePreference;
+    setEnginePreference: (value: EnginePreference) => void;
+    busy: boolean;
+    fileName: string;
+    engineVersion: string;
+    status: string;
+    resourcesLoaded: boolean;
+    gameReady: boolean;
+    manualSaveDisabled: boolean;
+    openSaveManager: (mode: SaveMode) => void;
+  };
 
 export function QspToolbar({
   enginePreference,
@@ -37,6 +39,8 @@ export function QspToolbar({
   manualSaveDisabled,
   gameReady,
   openSaveManager,
+  hiddenWindows,
+  setWindowVisible,
   ...fileControls
 }: Props) {
   return (
@@ -114,6 +118,7 @@ export function QspToolbar({
           >
             <RotateCcwClock aria-hidden="true" data-icon="inline-start" /> Load
           </Button>
+          <QspWindowMenu hiddenWindows={hiddenWindows} setWindowVisible={setWindowVisible} />
           <QspEnginePicker
             value={enginePreference}
             engineVersion={engineVersion}

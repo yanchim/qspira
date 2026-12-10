@@ -16,6 +16,7 @@ import {
   QspWorkspacePanelTitle,
 } from "@/components/qsp-workspace-panel";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ResizableHandle } from "@/components/ui/resizable";
 import {
   keepHiddenWorkspacePanels,
@@ -69,10 +70,19 @@ export function QspWorkspaceLayout({
   const [initialModel] = useState(readWorkspaceModel);
   const layout = useRef(initialModel);
   const [infoOpen, setInfoOpen] = useState(true);
-  const [showInfo, showObjects, showChoices] = [Boolean(info), Boolean(objects), Boolean(choices)];
+  const [showStory, showInfo, showObjects, showChoices] = [
+    Boolean(story),
+    Boolean(info),
+    Boolean(objects),
+    Boolean(choices),
+  ];
   const visible = useMemo(
-    () => ({ info: showInfo, objects: showObjects, choices: showChoices }),
-    [showInfo, showObjects, showChoices],
+    () => ({ story: showStory, info: showInfo, objects: showObjects, choices: showChoices }),
+    [showStory, showInfo, showObjects, showChoices],
+  );
+  const initialProjection = useMemo(
+    () => projectWorkspaceModel(initialModel, visible, inputOnly),
+    [initialModel, visible, inputOnly],
   );
   const content = { info, objects, choices };
   const titles = {
@@ -81,10 +91,21 @@ export function QspWorkspaceLayout({
   };
 
   useLayoutEffect(() => {
-    if (isDesktop) {
-      workspace.current?.setModel(projectWorkspaceModel(layout.current, visible, inputOnly));
-    }
+    if (!isDesktop || !workspace.current) return;
+    const model = projectWorkspaceModel(layout.current, visible, inputOnly);
+    if (model) workspace.current.setModel(model);
   }, [isDesktop, visible, inputOnly, workspace]);
+
+  if (!initialProjection) {
+    return (
+      <Empty className="min-h-48 lg:h-full">
+        <EmptyHeader>
+          <EmptyTitle>No windows visible</EmptyTitle>
+          <EmptyDescription>Use View to show a game window.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
 
   if (!isDesktop) {
     return (
@@ -112,7 +133,7 @@ export function QspWorkspaceLayout({
       id="qsp-workspace"
       className="h-full min-h-0 min-w-0"
       workspaceRef={workspace}
-      defaultModel={projectWorkspaceModel(initialModel, visible, inputOnly)}
+      defaultModel={initialProjection}
       tabsetMinWidth="158px"
       tabsetMinHeight="72px"
       classNames={classNames}

@@ -11,6 +11,7 @@ import { QspPanel } from "../src/lib/qsp-engine/contracts.ts";
 import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
 import { colorKey, readQspPalette } from "../src/lib/qsp-palette.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
+import type { WorkspaceWindowId } from "../src/lib/qsp-workspace-preferences.ts";
 import { vite, window } from "./helpers/player-environment.ts";
 
 const { QspWorkspace } = await vite.ssrLoadModule("/src/components/qsp-workspace.tsx");
@@ -19,7 +20,13 @@ const { SoundSettingsProvider } = await vite.ssrLoadModule(
 );
 function workspace(
   overrides: Record<string, unknown>,
-  inlineImage?: { heading: HTMLTableCellElement; src: string },
+  {
+    inlineImage,
+    hiddenWindows = [],
+  }: {
+    inlineImage?: { heading: HTMLTableCellElement; src: string };
+    hiddenWindows?: WorkspaceWindowId[];
+  } = {},
 ) {
   const player = {
     main: "Story",
@@ -42,6 +49,7 @@ function workspace(
         createElement(QspWorkspace, {
           player,
           inlineImage,
+          hiddenWindows,
         }),
       ),
     ),
@@ -198,6 +206,37 @@ test("hidden game panels leave input independently available", () => {
   assert.ok(storyOnly.querySelector('[aria-label="Main"]'));
 });
 
+test("window preferences hide each window independently and respect game visibility", () => {
+  const scene = {
+    stats: "Purse",
+    objects: [{ name: "Compass", image: "" }],
+    actions: [{ name: "Continue", image: "" }],
+    visible: { [QspPanel.INPUT]: true },
+  };
+  const labels = {
+    story: "Main",
+    info: "Stats content",
+    objects: "Object list",
+    choices: "Action list",
+    input: "Game input",
+  } satisfies Partial<Record<WorkspaceWindowId, string>>;
+  for (const id of Object.keys(labels) as (keyof typeof labels)[]) {
+    const hidden = workspace(scene, { hiddenWindows: [id] });
+    for (const [window, label] of Object.entries(labels)) {
+      assert.equal(Boolean(hidden.querySelector(`[aria-label="${label}"]`)), window !== id, label);
+    }
+  }
+
+  const hiddenByGame = workspace({ ...scene, visible: { [QspPanel.OBJS]: false } });
+  assert.equal(hiddenByGame.querySelector('[aria-label="Object list"]'), null);
+  assert.equal(hiddenByGame.querySelector('[aria-label="Game input"]'), null);
+
+  const empty = workspace(scene, {
+    hiddenWindows: ["story", "info", "objects", "choices", "input"],
+  });
+  assert.match(empty.body.textContent, /No windows visible/);
+});
+
 test("opening a game does not flash empty panels before the engine provides the scene", () => {
   const loading = { gameReady: false, phase: "loading" };
   const info = '[aria-label="Stats"]';
@@ -243,7 +282,7 @@ test("Quick Start keeps one expandable portrait in its overview heading with eit
   ]) {
     const heading = girlLife.portraitHeading(parseQspMarkup(main).body);
     assert.ok(heading);
-    const story = workspace({ main }, { heading, src: "blob:portrait" });
+    const story = workspace({ main }, { inlineImage: { heading, src: "blob:portrait" } });
     const portrait = story.querySelectorAll('button[aria-label="Enlarge character portrait"]');
     assert.equal(portrait.length, 1);
     assert.equal(portrait[0].querySelector("img")?.getAttribute("src"), "blob:portrait");
