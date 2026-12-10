@@ -38,6 +38,8 @@ test("the command field exposes a draft to game actions and submits it once", as
 
 test("folder selection retries a failed launch and preserves active games and prompts", async (t) => {
   const { useQspPlayer } = await vite.ssrLoadModule("/src/hooks/use-qsp-player.ts");
+  const { toast } = await vite.ssrLoadModule("/src/components/ui/toast.tsx");
+  const addToast = t.mock.method(toast, "add");
   const wasm = await readFile(new URL(import.meta.resolve("@qsp/engine-modern/qsp-engine.wasm")));
   t.mock.method(globalThis, "fetch", async () => new Response(wasm));
   let player!: ReturnType<typeof import("../src/hooks/use-qsp-player.ts").useQspPlayer>;
@@ -96,7 +98,7 @@ test("folder selection retries a failed launch and preserves active games and pr
     assert.equal(player.saveSession, saves);
     assert.equal(player.resourcePaths, paths);
     assert.equal(player.fileName, "first.qsp");
-    assert.match(player.status, /Could not load broken.qsp/);
+    assert.equal(addToast.mock.calls.at(-1)?.arguments[0].title, "Could not open broken.qsp");
     assert.ok(player.gameReady);
     assert.match(player.main, /Still playing/);
     assert.match(player.stats, /Old status/);
@@ -148,9 +150,10 @@ test("folder selection retries a failed launch and preserves active games and pr
       pending = folder(confirmed);
     });
     await select(canceled);
-    assert.equal(player.status, "Select the resource folder for canceled.qsp.");
+    assert.deepEqual(player.pendingSelection, { kind: "resources", game: canceled });
     await act(() => player.setPendingGame(null));
-    assert.equal(player.status, "Loading confirmed.qsp…");
+    assert.equal(player.pendingSelection, null);
+    assert.equal(player.fileName, latest.name);
     await act(async () => {
       slowRead.resolve(await game.arrayBuffer());
       await pending;

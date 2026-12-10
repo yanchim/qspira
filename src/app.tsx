@@ -28,7 +28,6 @@ function App() {
     busy,
     fileName,
     engineVersion,
-    status,
     resourcePaths,
     gameReady,
     dialog,
@@ -61,8 +60,6 @@ function App() {
           busy,
           fileName,
           engineVersion,
-          status,
-          resourcesLoaded: resourcePaths.size > 0,
           manualSaveDisabled: player.manualSaveDisabled,
           gameReady,
           pickNativeQspFile,
@@ -141,6 +138,7 @@ function SaveDialogs({ player }: { player: ReturnType<typeof useQspPlayer> }) {
       game={saveSession.game}
       gameName={`${fileName} · QSP ${engineVersion}`}
       mode={request.mode}
+      notice={request.notice}
       storage={saveLocation}
       onSave={(name, overwrite, store) => saveSession.save(name, overwrite, store)}
       onLoad={(save) => saveSession.load(save)}

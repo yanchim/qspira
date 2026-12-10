@@ -44,7 +44,6 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     clearPrompts,
   } = useQspPrompts();
   const [fileName, setFileName] = useState("");
-  const [status, setStatus] = useState("Choose a .qsp game file to begin.");
   const [manualSaveDisabled, setManualSaveDisabled] = useState(false);
   const [userInput, setUserInput] = useState("");
   const [resourcePaths, setResourcePaths] = useState(() => runtime.resources.paths);
@@ -62,7 +61,6 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     open: openGame,
     replaceResources,
     getSaveSession: () => runtime.world?.saves,
-    setStatus,
   });
   useLayoutEffect(() => runtime.setMuted(gameAudioMuted), [runtime, gameAudioMuted]);
   useEffect(() => () => runtime.dispose(), [runtime]);
@@ -100,7 +98,6 @@ export function useQspPlayer(gameAudioMuted: boolean) {
   function replaceResources(folder: ResourceFolder) {
     runtime.replaceResources(folder);
     setResourcePaths(runtime.resources.paths);
-    setStatus("Resources loaded.");
   }
 
   function resetWorldView() {
@@ -121,12 +118,10 @@ export function useQspPlayer(gameAudioMuted: boolean) {
   function openGame(game: QspGameSource) {
     return runtime.open(game, enginePreference, {
       ...screenEvents,
-      status: setStatus,
       resourcesChanged: setResourcePaths,
       notify,
       showManager: openSaveManager,
       opening(name, replacing) {
-        setStatus(`Loading ${name}…`);
         if (!replacing) {
           setPhase("loading");
           setFileName(name);
@@ -149,9 +144,8 @@ export function useQspPlayer(gameAudioMuted: boolean) {
         clearSaveManagers();
         setSaveSession(world.saves ?? null);
       },
-      ready(message) {
+      ready() {
         setPhase("ready");
-        setStatus(message);
       },
       failed(name, error, retained) {
         if (!retained) {
@@ -160,14 +154,13 @@ export function useQspPlayer(gameAudioMuted: boolean) {
           setEngineVersion("");
           setPhase("error");
         }
-        setStatus(`Could not load ${name}: ${String(error)}`);
+        notify("error", `Could not open ${name}`, String(error));
       },
       stopped(error) {
         clearSession();
         setPhase("error");
         const detail = `${error.message}. Reopen the game and load a save.`;
         console.error("QSP engine stopped", error);
-        setStatus(`Game engine stopped: ${detail}`);
         notify("error", "Game engine stopped", detail);
       },
       busy(value, game) {
@@ -195,7 +188,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
       const api = runtime.api;
       if (!api || api.busy) return;
       void action(api).catch((error: unknown) => {
-        if (runtime.api === api) setStatus(`Could not run command: ${String(error)}`);
+        if (runtime.api === api) notify("error", "Could not run command", String(error));
       });
     },
     [runtime],
@@ -224,7 +217,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
         await api.selectAction(index);
         if (runtime.api === api) await api.execSelectedAction();
       })().catch((error: unknown) => {
-        if (runtime.api === api) setStatus(`Could not select action: ${String(error)}`);
+        if (runtime.api === api) notify("error", "Could not select action", String(error));
       });
     },
     [runtime],
@@ -256,7 +249,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
       }
       await api.setInputText(value);
     } catch (error) {
-      if (runtime.api === api) setStatus(`Could not update input: ${String(error)}`);
+      if (runtime.api === api) notify("error", "Could not update input", String(error));
     }
   }
 
@@ -268,10 +261,6 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     compatibility,
     fileName,
     engineVersion,
-    status:
-      selection.pendingSelection?.kind === "resources"
-        ? `Select the resource folder for ${selection.pendingSelection.game.name}.`
-        : status,
     ...screen,
     manualSaveDisabled,
     userInput,

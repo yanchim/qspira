@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { desktop } from "@/lib/desktop";
 import { LatestRequest } from "@/lib/latest-request";
+import { notify } from "@/lib/notifications";
 import { nativeFolder, nativeGame } from "@/lib/qsp-game-files";
 import type { QspGameSource } from "@/lib/qsp-player-runtime";
 import type { ResourceFolder } from "@/lib/qsp-resources";
@@ -16,13 +17,11 @@ export function useQspGameSelection({
   open,
   replaceResources,
   getSaveSession,
-  setStatus,
 }: {
   canFindGame: boolean;
   open: (game: QspGameSource) => Promise<void>;
   replaceResources: (folder: ResourceFolder) => void;
   getSaveSession: () => QspSaveSession | undefined;
-  setStatus: (text: string) => void;
 }) {
   const [pendingSelection, setPendingSelection] = useState<BrowserGameSelection | null>(null);
   const selection = useRef(new LatestRequest());
@@ -48,7 +47,7 @@ export function useQspGameSelection({
       }
       await open(game);
     } catch (error) {
-      if (current()) setStatus(`Could not open game: ${String(error)}`);
+      if (current()) notify("error", "Could not open game", String(error));
     }
   }
 
@@ -62,10 +61,12 @@ export function useQspGameSelection({
       const picked = await api.pickResourceFolder();
       if (!picked) return;
       const folder = nativeFolder(api, picked);
-      if (current()) replaceResources(folder);
-      else folder.release?.();
+      if (current()) {
+        replaceResources(folder);
+        notify("success", "Resources loaded");
+      } else folder.release?.();
     } catch (error) {
-      if (current()) setStatus(`Could not open resource folder: ${String(error)}`);
+      if (current()) notify("error", "Could not open resource folder", String(error));
     }
   }
 
@@ -76,7 +77,7 @@ export function useQspGameSelection({
   function openBrowserGame(game: File, folder: ResourceFolder) {
     setPendingSelection(null);
     if (!/\.qsp$/i.test(game.name)) {
-      setStatus("Choose a .qsp game file.");
+      notify("error", "Could not open game", "Choose a .qsp game file.");
       return;
     }
     return open({ name: game.name, read: () => game.arrayBuffer(), folder });
@@ -108,7 +109,9 @@ export function useQspGameSelection({
       return;
     }
     replaceResources(folder);
-    if (findGame) setStatus("No .qsp file found in this folder. Choose a game file.");
+    if (findGame) {
+      notify("warning", "No game found", "No .qsp file found in this folder. Choose a game file.");
+    } else notify("success", "Resources loaded");
   }
 
   return {

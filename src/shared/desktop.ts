@@ -29,6 +29,7 @@ type SaveOperations = {
 };
 
 export type DesktopApi = {
+  copyText: (text: string) => Promise<void>;
   setTitleBarColors?: (background: string, foreground: string, theme: Theme) => Promise<void>;
   getSaveLocation: (gamePath: string) => Promise<DesktopSaveLocation>;
   pickSaveFolder: (gamePath: string) => Promise<DesktopSaveLocation | null>;
@@ -49,6 +50,7 @@ export type DesktopApi = {
 };
 
 export const desktopChannels = {
+  copyText: "qsp:copy-text",
   setTitleBarColors: "qsp:set-title-bar-colors",
   getSaveLocation: "qsp:save-location",
   pickSaveFolder: "qsp:pick-save-folder",

@@ -21,8 +21,6 @@ type Props = ComponentProps<typeof QspFileControls> &
     busy: boolean;
     fileName: string;
     engineVersion: string;
-    status: string;
-    resourcesLoaded: boolean;
     gameReady: boolean;
     manualSaveDisabled: boolean;
     openSaveManager: (mode: SaveMode) => void;
@@ -34,8 +32,6 @@ export function QspToolbar({
   busy,
   fileName,
   engineVersion,
-  status,
-  resourcesLoaded,
   manualSaveDisabled,
   gameReady,
   openSaveManager,
@@ -59,7 +55,7 @@ export function QspToolbar({
             "ml-[env(titlebar-area-x,0px)] min-h-[max(2.75rem,env(titlebar-area-height,0px))] w-[env(titlebar-area-width,100%)] py-1",
         )}
       >
-        {fileName && (
+        {fileName && engineVersion && (
           <Badge
             variant="outline"
             className={cn("max-w-40", native && "[app-region:no-drag] @max-[44rem]:max-w-24")}
@@ -68,25 +64,6 @@ export function QspToolbar({
             <span className="truncate">{fileName}</span>
           </Badge>
         )}
-        <output
-          className={cn(
-            "min-w-0 flex-1 basis-24 text-xs text-muted-foreground",
-            native && "min-w-8 basis-0 pr-8",
-          )}
-        >
-          <span
-            className={cn("block truncate", native && "w-fit max-w-full [app-region:no-drag]")}
-            title={[
-              status,
-              engineVersion && `QSP ${engineVersion}`,
-              resourcesLoaded && "Resources loaded",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            {status}
-          </span>
-        </output>
         <div
           className={cn(
             "ml-auto flex max-w-full flex-wrap items-center gap-2",

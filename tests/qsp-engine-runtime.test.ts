@@ -11,7 +11,7 @@ import {
   type QspErrorData,
   type QspViewOrigin,
 } from "../src/lib/qsp-engine/contracts.ts";
-import { openQspWorld, restartQspGame } from "../src/lib/qsp-startup.ts";
+import { openQspWorld } from "../src/lib/qsp-startup.ts";
 
 // The binary fixture was compiled from engine-smoke.qsrc with @qsp/converters 2.0.0.
 const bytes = await readFile(new URL("./fixtures/engine-smoke.qsp", import.meta.url));
@@ -86,7 +86,7 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
     }
     try {
       await openQspWorld(api, data);
-      await restartQspGame(api);
+      await api.restartGame();
       assert.equal(api.version(), id === "legacy" ? "5.9.0" : "5.9.6");
       assert.equal(api.readVariable("usehtml"), 1);
       await choose(0);
@@ -151,7 +151,7 @@ for (const id of ["legacy", "modern"] as const satisfies readonly EngineId[]) {
     api.on("error", (error) => errors.push(error));
     api.on("close_file", (_path, done) => done());
     await openQspWorld(api, data);
-    await restartQspGame(api);
+    await api.restartGame();
 
     await api.setInputText("🍐");
     await api.execCode("$draft = $usrtxt & size = arrsize('usercom')");

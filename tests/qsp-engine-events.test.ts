@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { QspCommandFeedback } from "../src/lib/qsp-command-feedback.ts";
 import type { QspPrompt } from "../src/lib/qsp-dialog.ts";
+import type { QspErrorData } from "../src/lib/qsp-engine/contracts.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
 import { QspSaveSession } from "../src/lib/qsp-save-session.ts";
 import { vite } from "./helpers/player-environment.ts";
@@ -15,19 +16,25 @@ test("engine callbacks preserve input mode and report missing restore libraries 
   const prompts: QspPrompt[] = [];
   const warnings: string[] = [];
   const feedback: unknown[] = [];
+  const notices: unknown[] = [];
   const command = new QspCommandFeedback((...result) => feedback.push(result));
   bindQspEvents({
     api,
     world: {
       resources: new QspResources(),
-      saves: { recordLoadWarning: (message: string) => warnings.push(message) },
+      saves: {
+        recordLoadWarning(message: string) {
+          warnings.push(message);
+          return true;
+        },
+      },
     },
     command,
     events: {
       input: () => {},
       consumeConsole: () => false,
       dialog: (prompt: QspPrompt) => prompts.push(prompt),
-      status: () => {},
+      notify: (...args: unknown[]) => notices.push(args),
     },
   });
   api.emit("input", "<center>Question?<br>Mother &amp; Mum<br><br>Other</center>", () => {});
@@ -47,6 +54,32 @@ test("engine callbacks preserve input mode and report missing restore libraries 
   command.run(() => api.emit("open_game", "missing.qsp", false, () => resumed++));
   assert.equal(resumed, 2);
   assert.deepEqual(feedback, [[false, "Library not found: missing.qsp"]]);
+  assert.deepEqual(notices, []);
+});
+
+test("script errors notify the player once and retain the QSP location", async () => {
+  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
+  const api = new EventEmitter();
+  const failure: Pick<QspErrorData, "description" | "location" | "line"> = {
+    description: "Location not found!",
+    location: "start",
+    line: 2,
+  };
+  const feedback: unknown[] = [];
+  const notices: unknown[] = [];
+  const command = new QspCommandFeedback((...result) => feedback.push(result));
+  bindQspEvents({
+    api,
+    command,
+    world: { resources: new QspResources() },
+    events: { input: () => {}, notify: (...args: unknown[]) => notices.push(args) },
+  });
+  api.emit("error", failure);
+  const detail = "QSP error: Location not found! (start:2)";
+  assert.deepEqual(notices, [["error", "Game script error", detail]]);
+  command.run(() => api.emit("error", failure));
+  assert.deepEqual(feedback, [[false, detail]]);
+  assert.equal(notices.length, 1);
 });
 
 test("a library added after opening the game is found before the command resumes", async () => {
@@ -79,7 +112,7 @@ test("a library added after opening the game is found before the command resumes
       events.push("read");
       return bytes;
     },
-    events: { input: () => {}, status: (message: string) => assert.fail(message) },
+    events: { input: () => {}, notify: (...args: string[]) => assert.fail(args.join(" ")) },
   });
   const completion = Promise.withResolvers<void>();
   api.emit("open_game", "Mods\\Added.qsp", false, () => {
@@ -102,7 +135,7 @@ test("console save and load storage errors report failure before resuming the en
     "game",
     { readVariable: () => 0, saveGame: () => new Uint8Array([1]).buffer, loadSave: () => {} },
     { get: unavailable, put: unavailable },
-    { status: () => {}, showManager: () => {} },
+    { showManager: () => {} },
   );
   bindQspEvents({
     api,

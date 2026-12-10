@@ -20,7 +20,6 @@ for (const engine of ["legacy", "modern"] as const satisfies readonly EngineId[]
     const api = adaptQspEngine(raw, engine, () => {});
     const opened: string[] = [];
     const world = new QspWorldSession(api, {
-      status() {},
       showManager() {},
       opened(name) {
         opened.push(name);

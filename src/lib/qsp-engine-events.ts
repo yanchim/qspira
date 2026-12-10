@@ -8,12 +8,13 @@ import type {
   QspViewOrigin,
 } from "./qsp-engine/contracts.ts";
 import type { FindResource, ResourceFile } from "./qsp-resources";
+import type { SaveEvents } from "./qsp-save-session";
 import type { QspScheduler } from "./qsp-scheduler";
 import { formatQspError } from "./qsp-startup";
 import { plainText } from "./qsp-text";
 import type { QspWorldSession } from "./qsp-world-session";
 
-export type QspEventSink = {
+export type QspEventSink = Required<Pick<SaveEvents, "notify">> & {
   main(text: string): void;
   stats(text: string): void;
   actions(items: QspListItem[]): void;
@@ -21,7 +22,6 @@ export type QspEventSink = {
   input(text: string): void;
   panel(panel: number, shown: boolean): void;
   html(enabled: boolean): void;
-  status(text: string): void;
   dialog(prompt: QspPrompt, callback: (value?: string | number) => void): void;
   consumeConsole(): boolean;
   view(path: string, origin: QspViewOrigin): void;
@@ -80,9 +80,9 @@ export function bindQspEvents({
   api.on("user_input", events.input);
   api.on("error", (error: QspErrorData) => {
     const message = formatQspError(error);
-    world.saves?.recordError(message);
-    command.fail(message);
-    events.status(message);
+    const restoring = world.saves?.recordError(message);
+    if (command.active) command.fail(message);
+    else if (!restoring) events.notify("error", "Game script error", message);
   });
   api.on("version", (type, respond) => {
     respond(type === "player" ? "Qspira" : type === "platform" ? "browser" : api.version());
@@ -140,9 +140,9 @@ export function bindQspEvents({
       if (resources.paths === source) {
         if (src) {
           void audio.play(key, src, volume).catch((error) => {
-            if (current()) events.status(`Could not play audio: ${String(error)}`);
+            if (current()) events.notify("error", "Could not play audio", String(error));
           });
-        } else events.status(`Audio file not found: ${path}`);
+        } else console.warn(`Audio file not found: ${path}`);
       }
       ready();
     }
@@ -158,9 +158,14 @@ export function bindQspEvents({
   api.on("open_game", (path, isNewGame, complete) => {
     const done = command.suspend(complete);
     function reportFailure(message: string) {
-      if (!isNewGame) world.saves?.recordLoadWarning(message);
-      command.fail(message);
-      events.status(message);
+      const restoring = !isNewGame && world.saves?.recordLoadWarning(message);
+      if (command.active) command.fail(message);
+      else if (!restoring)
+        events.notify(
+          "error",
+          isNewGame ? "Could not open game" : "Could not open library",
+          message,
+        );
     }
     const next = resources.get(path);
     const root = resources.desktopRoot;

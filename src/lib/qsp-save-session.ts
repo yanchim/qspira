@@ -13,8 +13,7 @@ type SaveStore = {
 type SaveCompletion = (failure?: string) => void;
 
 export type SaveEvents = {
-  status(message: string): void;
-  showManager(mode: SaveMode, onClose: () => void): void;
+  showManager(mode: SaveMode, onClose: () => void, notice?: string): void;
   notify?(type: "success" | "warning" | "error", title: string, description?: string): void;
 };
 
@@ -46,11 +45,13 @@ export class QspSaveSession {
 
   recordError(message: string) {
     this.errors += 1;
-    this.recordLoadWarning(message);
+    return this.recordLoadWarning(message);
   }
 
   recordLoadWarning(message: string) {
-    this.loadWarnings?.add(message);
+    if (!this.loadWarnings) return false;
+    this.loadWarnings.add(message);
+    return true;
   }
 
   private get active() {
@@ -93,10 +94,7 @@ export class QspSaveSession {
     this.requireActive();
     if (this.errors !== errors || !data) throw new Error("The game could not create a save.");
     await store.put(this.game, name, data, overwrite);
-    if (this.active) {
-      this.events.status(`Saved ${name}.`);
-      this.events.notify?.("success", "Game saved", name);
-    }
+    if (this.active) this.events.notify?.("success", "Game saved", name);
   }
 
   async load(save: QspSave) {
@@ -120,11 +118,9 @@ export class QspSaveSession {
     if (warnings.size) {
       const title = `Loaded ${save.name} with warnings`;
       const detail = [...warnings].join("\n");
-      this.events.status(`${title}. ${detail}`);
       this.events.notify?.("warning", title, detail);
       return;
     }
-    this.events.status(`Loaded ${save.name}.`);
     this.events.notify?.("success", "Game loaded", save.name);
   }
 
@@ -138,8 +134,8 @@ export class QspSaveSession {
     done(failure);
   }
 
-  private prompt(mode: SaveMode, done: SaveCompletion) {
-    this.events.showManager(mode, () => this.finish(done));
+  private prompt(mode: SaveMode, done: SaveCompletion, notice?: string) {
+    this.events.showManager(mode, () => this.finish(done), notice);
   }
 
   onSave = async (path: string, done: SaveCompletion): Promise<void> => {
@@ -155,7 +151,6 @@ export class QspSaveSession {
     } catch (error) {
       if (this.active) {
         failure = `Could not save game: ${String(error)}`;
-        this.events.status(failure);
         this.events.notify?.("error", "Could not save game", String(error));
       }
     } finally {
@@ -174,8 +169,7 @@ export class QspSaveSession {
       const save = await this.store.get(this.game, path);
       if (!this.active || this.pending.at(-1) !== done) return;
       if (!save) {
-        this.events.status(`Save not found: ${path}. Import it or choose another save.`);
-        this.prompt("load", done);
+        this.prompt("load", done, `Save not found: ${path}. Import it or choose another save.`);
         return;
       }
       await this.load(save);
@@ -184,8 +178,11 @@ export class QspSaveSession {
       if (this.active && this.pending.at(-1) === done) {
         const message = `Could not load save: ${String(error)}`;
         this.recordLoadWarning(message);
-        this.events.status(message);
-        this.events.notify?.("error", "Could not load save", String(error));
+        this.events.notify?.(
+          "error",
+          "Could not load save",
+          error instanceof Error ? error.message : String(error),
+        );
         this.finish(done, message);
       }
     }

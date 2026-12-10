@@ -3,7 +3,12 @@ import { useRef, useState } from "react";
 import type { QspDialogRequest, QspPrompt } from "@/lib/qsp-dialog";
 import type { SaveMode } from "@/lib/qsp-save-session";
 
-type SaveManagerRequest = { id: number; mode: SaveMode; onClose?: () => void };
+type SaveManagerRequest = {
+  id: number;
+  mode: SaveMode;
+  onClose?: () => void;
+  notice?: string;
+};
 type DialogResponse = (value?: string | number) => void;
 
 export function useQspPrompts() {
@@ -33,8 +38,8 @@ export function useQspPrompts() {
     setSaveManagers(requests);
   }
 
-  function openSaveManager(mode: SaveMode, onClose?: () => void) {
-    publishSaveQueue([...saveQueue.current, { id: ++nextId.current, mode, onClose }]);
+  function openSaveManager(mode: SaveMode, onClose?: () => void, notice?: string) {
+    publishSaveQueue([...saveQueue.current, { id: ++nextId.current, mode, onClose, notice }]);
   }
 
   function closeSaveManager(request: SaveManagerRequest) {

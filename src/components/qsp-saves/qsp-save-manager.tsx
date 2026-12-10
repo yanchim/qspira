@@ -23,8 +23,8 @@ import { QspSaveConfirmation } from "./qsp-save-confirmation";
 import { QspSaveList } from "./qsp-save-list";
 import { useSaveManager, type SaveManagerProps } from "./use-save-manager";
 
-export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
-  const { gameName, mode, onClose, storage } = props;
+export function QspSaveManager(props: SaveManagerProps & { open: boolean; notice?: string }) {
+  const { gameName, mode, onClose, storage, notice } = props;
   const {
     entries,
     name,
@@ -97,9 +97,11 @@ export function QspSaveManager(props: SaveManagerProps & { open: boolean }) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {error && !confirmation && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+        {(error || notice) && !confirmation && (
+          <Alert variant={error ? "destructive" : "default"}>
+            <AlertDescription className="wrap-anywhere whitespace-pre-wrap select-text">
+              {error || notice}
+            </AlertDescription>
           </Alert>
         )}
         {mode === "save" && (

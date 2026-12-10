@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import { desktopChannels, type DesktopApi } from "../src/shared/desktop";
 
 const api: DesktopApi = {
+  copyText: (text) => ipcRenderer.invoke(desktopChannels.copyText, text),
   getSaveLocation: (gamePath) => ipcRenderer.invoke(desktopChannels.getSaveLocation, gamePath),
   pickSaveFolder: (gamePath) => ipcRenderer.invoke(desktopChannels.pickSaveFolder, gamePath),
   resetSaveFolder: (gamePath) => ipcRenderer.invoke(desktopChannels.resetSaveFolder, gamePath),

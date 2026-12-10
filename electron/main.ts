@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   nativeTheme,
@@ -258,6 +259,11 @@ app
     registerFileHandlers();
     registerSaveHandlers(validateSender, (path) => files.saveGamePath(path));
     registerExternalLinks(validateSender);
+    ipcMain.handle(desktopChannels.copyText, (event, text: unknown) => {
+      validateSender(event);
+      if (typeof text !== "string") throw new TypeError("Expected clipboard text.");
+      return clipboard.writeText(text);
+    });
     session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) =>
       canUseFullscreen(webContents, permission, details),
     );

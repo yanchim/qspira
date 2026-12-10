@@ -14,6 +14,7 @@ function setup() {
   const events: unknown[] = [];
   const notices: unknown[] = [];
   const prompts: (() => void)[] = [];
+  const promptNotices: (string | undefined)[] = [];
   const engine = {
     readVariable: () => 0,
     saveGame: () => entry.data,
@@ -28,18 +29,18 @@ function setup() {
     },
   };
   const session = new QspSaveSession("game-a", engine, store, {
-    status: (value) => events.push(value),
     notify: (...args) => notices.push(args),
-    showManager: (mode, done) => {
+    showManager: (mode, done, notice) => {
       events.push(mode);
       prompts.push(done);
+      promptNotices.push(notice);
     },
   });
-  return { session, engine, store, events, notices, prompts };
+  return { session, engine, store, events, notices, prompts, promptNotices };
 }
 
 test("restore warnings retain missing libraries and script locations for this load only", async () => {
-  const { session, engine, events, notices } = setup();
+  const { session, engine, notices } = setup();
   const library = "Library not found: mod/test.qsp";
   const script = "QSP error: Location not found! (after_restore:3)";
   engine.loadSave = () => {
@@ -50,7 +51,6 @@ test("restore warnings retain missing libraries and script locations for this lo
   await session.load(entry);
   const title = "Loaded quick.sav with warnings";
   const detail = `${library}\n${script}`;
-  assert.deepEqual(events, [`${title}. ${detail}`]);
   assert.deepEqual(notices, [["warning", title, detail]]);
   engine.loadSave = () => {};
   await session.load(entry);
@@ -69,8 +69,8 @@ test("nested restore warnings reach the enclosing load without duplicate notific
   ]);
 });
 
-test("save completion cannot resume a disposed engine or overwrite a new game's status", async () => {
-  const { session, store, events } = setup();
+test("save completion cannot resume a disposed engine or notify the new game", async () => {
+  const { session, store, notices } = setup();
   const write = Promise.withResolvers<void>();
   store.put = () => write.promise;
   let completed = 0;
@@ -79,7 +79,7 @@ test("save completion cannot resume a disposed engine or overwrite a new game's 
   write.resolve();
   await pending;
   assert.equal(completed, 0);
-  assert.deepEqual(events, []);
+  assert.deepEqual(notices, []);
 });
 
 test("late reads cannot load into a disposed game session", async () => {
@@ -132,14 +132,14 @@ test("nested save and load prompts resume in order, including two requests of th
 });
 
 test("storage failures finish named requests and report a failure", async () => {
-  const { session, store, events } = setup();
+  const { session, store, notices } = setup();
   store.put = async () => {
     throw new Error("Disk full");
   };
   let completed = 0;
   await session.onSave("quick.sav", () => completed++);
   assert.equal(completed, 1);
-  assert.match(String(events[0]), /Could not save game:.*Disk full/);
+  assert.deepEqual(notices, [["error", "Could not save game", "Error: Disk full"]]);
 });
 
 test("engine save errors never write a misleading valid-looking save", async () => {
@@ -153,12 +153,15 @@ test("engine save errors never write a misleading valid-looking save", async () 
 });
 
 test("missing named saves keep the callback pending until the manager closes", async () => {
-  const { session, store, events, prompts } = setup();
+  const { session, store, events, prompts, promptNotices } = setup();
   store.get = async () => undefined;
   let completed = 0;
   await session.onLoad("missing.sav", () => completed++);
   assert.equal(completed, 0);
   assert.equal(events.at(-1), "load");
+  assert.deepEqual(promptNotices, [
+    "Save not found: missing.sav. Import it or choose another save.",
+  ]);
   prompts[0]();
   assert.equal(completed, 1);
 });
@@ -200,7 +203,6 @@ test("save and load notifications are emitted only after successful operations",
       },
     },
     {
-      status: () => {},
       showManager: () => {},
       notify: (...args) => notices.push(args),
     },
@@ -230,7 +232,6 @@ test("async load failure never emits a success notification", async () => {
     },
     { get: async () => entry, put: async () => {} },
     {
-      status: (value) => events.push(value),
       showManager: () => {},
       notify: (...args) => events.push(args),
     },

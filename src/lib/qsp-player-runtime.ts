@@ -14,7 +14,6 @@ import {
 } from "./qsp-resources";
 import type { SaveEvents } from "./qsp-save-session";
 import { QspScheduler } from "./qsp-scheduler";
-import { formatQspError, restartQspGame } from "./qsp-startup";
 import { QspWorldSession } from "./qsp-world-session";
 
 export type QspGameSource = {
@@ -26,12 +25,11 @@ export type QspGameSource = {
 };
 
 export type QspRuntimeEvents = QspEventSink &
-  Pick<SaveEvents, "showManager"> &
-  Required<Pick<SaveEvents, "notify">> & {
+  Pick<SaveEvents, "showManager"> & {
     opening(name: string, replacing: boolean): void;
     installed(world: QspWorldSession, version: string): void;
     opened(world: QspWorldSession): void;
-    ready(message: string): void;
+    ready(): void;
     failed(name: string, error: unknown, retained: boolean): void;
     stopped(error: WebAssembly.RuntimeError): void;
     resourcesChanged(paths: ResourcePaths): void;
@@ -156,7 +154,6 @@ export class QspPlayerRuntime {
       const nextWorld = new QspWorldSession(
         api,
         {
-          status: events.status,
           notify: events.notify,
           showManager: events.showManager,
           opened: () => {
@@ -175,12 +172,11 @@ export class QspPlayerRuntime {
       const scheduler = new QspScheduler(() => {
         if (!engineApi.busy)
           void engineApi.execCounter().catch((error: unknown) => {
-            if (current()) events.status(`Could not run timer: ${String(error)}`);
+            if (current()) events.notify("error", "Could not run timer", String(error));
           });
       });
       const command = new QspCommandFeedback((success, message) => {
         const title = success ? "Command executed" : "Command failed";
-        events.status(success ? "Command executed." : (message ?? "Command failed."));
         events.notify(success ? "success" : "error", title, message);
       });
       this.stopGame();
@@ -201,10 +197,10 @@ export class QspPlayerRuntime {
         findResource: this.findResource,
         events,
       });
-      const startupError = await restartQspGame(api);
+      await api.restartGame();
       if (!current()) return;
       updateHtml();
-      if (current()) events.ready(startupError ? formatQspError(startupError) : "Game started.");
+      if (current()) events.ready();
     } catch (error) {
       if (installed ? !current() : !selected()) return;
       if (installed) this.stopGame();
