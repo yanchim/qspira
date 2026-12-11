@@ -444,3 +444,40 @@ test("video resources preserve source order and browser format selection", () =>
   );
   assert.match(workspace({ stats }).body.textContent, /Video file not found/);
 });
+
+test("video cancellation keeps the controls available while a decoding failure shows the error", async () => {
+  const { QspVideo } = await vite.ssrLoadModule("/src/components/qsp-markup/qsp-video.tsx");
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(() =>
+      root.render(
+        createElement(
+          SoundSettingsProvider,
+          null,
+          createElement(QspVideo, {
+            src: "clip.mp4",
+            sources: [],
+            path: "clip.mp4",
+            autoplay: false,
+            loop: false,
+          }),
+        ),
+      ),
+    );
+    const video = container.querySelector("video")!;
+    for (const code of [1, 3]) {
+      Object.defineProperty(video, "error", {
+        configurable: true,
+        value: { code, MEDIA_ERR_ABORTED: 1 },
+      });
+      await act(() => {
+        video.dispatchEvent(new window.Event("error"));
+      });
+      if (code === 1) assert.equal(container.querySelector("video"), video);
+      else assert.match(container.textContent ?? "", /Video cannot be played/);
+    }
+  } finally {
+    await act(() => root.unmount());
+  }
+});

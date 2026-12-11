@@ -53,7 +53,10 @@ export function QspVideo({
         if (event.currentTarget.muted !== muted) setVideoMuted(event.currentTarget.muted);
       }}
       onError={(event) => {
-        if (event.target === event.currentTarget) setFailed(true);
+        if (event.target !== event.currentTarget) return;
+        const error = event.currentTarget.error;
+        if (error && error.code === error.MEDIA_ERR_ABORTED) return;
+        setFailed(true);
       }}
     >
       {sources.map((source, index) => (
