@@ -63,5 +63,5 @@
     "last 2 Safari major versions",
     "last 2 iOS major versions"
   ],
-  "packageManager": "pnpm@12.28.0"
+  "packageManager": "pnpm@12.29.0"
 }
