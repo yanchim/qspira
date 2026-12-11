@@ -27,7 +27,16 @@ export class QspAudio {
     }
     audio.muted = this.muted;
     audio.volume = Math.max(0, Math.min(1, volume / 100));
-    return audio.play();
+    return audio.play().catch((error: unknown) => {
+      // CLOSE can retire this track before its pending PLAY settles.
+      if (
+        error instanceof DOMException &&
+        error.name === "AbortError" &&
+        this.tracks.get(key) !== audio
+      )
+        return;
+      throw error;
+    });
   }
 
   close(key = "") {

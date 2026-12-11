@@ -33,3 +33,37 @@ test("a finished effect stops reporting ISPLAY and a later PLAY starts it again"
     else Reflect.deleteProperty(globalThis, "Audio");
   }
 });
+
+test("closing a pending PLAY suppresses only the retired track's abort", async (context) => {
+  const requests: ReturnType<typeof Promise.withResolvers<void>>[] = [];
+  class PendingAudio extends EventTarget {
+    play() {
+      const request = Promise.withResolvers<void>();
+      requests.push(request);
+      return request.promise;
+    }
+    pause() {}
+    removeAttribute() {}
+    load() {}
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "Audio");
+  Object.defineProperty(globalThis, "Audio", { configurable: true, value: PendingAudio });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis, "Audio", previous);
+    else Reflect.deleteProperty(globalThis, "Audio");
+  });
+  const audio = new QspAudio();
+  const first = audio.play("street", "street.mp3", 30);
+  audio.close();
+  const next = audio.play("street", "street.mp3", 30);
+  const abort = new DOMException("Playback interrupted", "AbortError");
+  requests[0].reject(abort);
+  await first;
+  requests[1].reject(abort);
+  await assert.rejects(next, abort);
+  const failed = audio.play("street", "street.mp3", 30);
+  audio.close("street");
+  const unsupported = new DOMException("Unsupported media", "NotSupportedError");
+  requests[2].reject(unsupported);
+  await assert.rejects(failed, unsupported);
+});
