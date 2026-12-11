@@ -154,3 +154,42 @@ test("console save and load storage errors report failure before resuming the en
     [false, "Could not load save: Error: Storage unavailable"],
   ]);
 });
+
+test("library reads resume the engine and only affect their original resource folder", async () => {
+  const { bindQspEvents } = await vite.ssrLoadModule("/src/lib/qsp-engine-events.ts");
+  for (const replace of [false, true]) {
+    for (const fail of [false, true]) {
+      const events: string[] = [];
+      const api = Object.assign(new EventEmitter(), { openGame: () => events.push("loaded") });
+      const resources = new QspResources();
+      resources.replace([["mod.qsp", "/old/mod.qsp"]], "/old");
+      const started = Promise.withResolvers<void>();
+      const read = Promise.withResolvers<ArrayBuffer>();
+      const done = Promise.withResolvers<void>();
+      bindQspEvents({
+        api,
+        world: { resources },
+        current: () => true,
+        command: new QspCommandFeedback(() => {}),
+        events: { input() {}, notify: (_type: string, title: string) => events.push(title) },
+        readResource() {
+          started.resolve();
+          return read.promise;
+        },
+      });
+      api.emit("open_game", "mod.qsp", false, () => {
+        events.push("resumed");
+        done.resolve();
+      });
+      await started.promise;
+      if (replace) resources.replace([], "/new");
+      if (fail) read.reject(new Error("Read failed"));
+      else read.resolve(new ArrayBuffer(1));
+      await done.promise;
+      assert.deepEqual(
+        events,
+        replace ? ["resumed"] : [fail ? "Could not open library" : "loaded", "resumed"],
+      );
+    }
+  }
+});

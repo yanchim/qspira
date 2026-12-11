@@ -177,15 +177,16 @@ export function bindQspEvents({
       return;
     }
     const source = resources.paths;
+    const sourceIsCurrent = () => current() && resources.paths === source;
     void Promise.resolve(lookup)
       .then(async (file) => {
-        if (!current() || (!next && resources.paths !== source)) return;
+        if (!sourceIsCurrent()) return;
         if (!file) {
           reportFailure(`${isNewGame ? "Game file" : "Library"} not found: ${path}`);
           return;
         }
         const data = await readResource(file);
-        if (!current()) return;
+        if (!sourceIsCurrent()) return;
         if (!isNewGame) {
           resources.libraryLoaded();
           return api.openGame(data, false);
@@ -194,7 +195,7 @@ export function bindQspEvents({
         return world.open(name, data, typeof file === "string" ? file : undefined, path, source);
       })
       .catch((error) => {
-        if (current()) reportFailure(`Could not open ${path}: ${String(error)}`);
+        if (sourceIsCurrent()) reportFailure(`Could not open ${path}: ${String(error)}`);
       })
       .finally(() => {
         if (current()) done();
