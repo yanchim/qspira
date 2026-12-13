@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
-import { colorKey, paletteColor, readQspPalette } from "../src/lib/qsp-palette.ts";
+import { colorKey, paletteColor, readQspPalette, sameQspPalette } from "../src/lib/qsp-palette.ts";
 
 type Reader = Parameters<typeof readQspPalette>[0];
 function reader(table: string, alternate: string, background = 0xffffff): Reader {
@@ -14,19 +14,20 @@ function reader(table: string, alternate: string, background = 0xffffff): Reader
   } as Reader;
 }
 
-test("food-menu background attributes and parsed inline colors share theme roles", () => {
+test("the food menu uses player surfaces and preserves accent colors", () => {
   const palette = girlLife.readPalette(reader("#ffffff", "#E6F2FF"));
   assert.equal(paletteColor("white", palette.backgrounds), "var(--background)");
   assert.equal(paletteColor("rgb(230, 242, 255)", palette.backgrounds), "var(--muted)");
   assert.equal(paletteColor("#000", palette.foregrounds), "var(--foreground)");
-  assert.equal(paletteColor("#6a5acd", palette.foregrounds), "var(--foreground)");
+  assert.equal(paletteColor("#6a5acd", palette.foregrounds), "#6a5acd");
+  assert.equal(sameQspPalette(palette, girlLife.readPalette(reader("#fff", "#ccc"))), false);
 });
 
-test("table roles follow game palette changes rather than a fixed set of colors", () => {
-  const palette = girlLife.readPalette(reader("#bcc0cc", "#acb0be", 0xeeeeee));
+test("table roles fall back to the app theme when the game clears its palette", () => {
+  const palette = girlLife.readPalette(reader("#bcc0cc", "#acb0be", 0));
   assert.equal(paletteColor("rgb(188, 192, 204)", palette.backgrounds), "var(--background)");
   assert.equal(paletteColor("#acb0be", palette.backgrounds), "var(--muted)");
-  assert.equal(paletteColor("#eee", palette.backgrounds), "var(--background)");
+  assert.equal(paletteColor("#fff", palette.backgrounds), "var(--background)");
 });
 
 test("unrelated semantic colors and translucent overlays retain their game-authored values", () => {

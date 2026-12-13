@@ -42,6 +42,11 @@ function qspColor(value: number): string {
 export function readQspPalette(
   api: Pick<QspEngine, "readVariable" | "readVariableByKey">,
 ): QspPalette {
+  // QSP uses zero for the player default. RGB(0, 0, 0) is -16777216.
+  const background = api.readVariable("bcolor");
+  const foreground = api.readVariable("fcolor");
+  // Games repeat their base colors in markup. Map those to the player theme
+  // while keeping independent accents.
   const backgrounds: Record<string, string> = {
     "#ffffff": "var(--background)",
     "#000000": "var(--background)",
@@ -50,10 +55,8 @@ export function readQspPalette(
     "#ffffff": "var(--foreground)",
     "#000000": "var(--foreground)",
   };
-  backgrounds[qspColor(api.readVariable("bcolor"))] = "var(--background)";
-  foregrounds[qspColor(api.readVariable("lcolor"))] = "var(--foreground)";
-  foregrounds[qspColor(api.readVariable("fcolor"))] = "var(--foreground)";
-
+  if (background) backgrounds[qspColor(background)] = "var(--background)";
+  if (foreground) foregrounds[qspColor(foreground)] = "var(--foreground)";
   return { backgrounds, foregrounds };
 }
 

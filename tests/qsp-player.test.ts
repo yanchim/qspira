@@ -89,8 +89,8 @@ test("folder selection retries a failed launch and preserves active games and pr
     assert.ok(palette);
     await act(() => player.execute("*pl 'Still playing' & pl 'Old status'"));
     assert.equal(player.palette, palette);
-    await act(() => player.execute("lcolor = 16711935 & *pl 'New link color'"));
-    assert.equal(player.palette?.foregrounds["#ff00ff"], "var(--foreground)");
+    await act(() => player.execute("lcolor = 16711935"));
+    assert.equal(player.palette, palette);
     await select(broken);
     await act(async () => {
       await folder(broken);

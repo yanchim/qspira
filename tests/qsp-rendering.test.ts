@@ -65,6 +65,28 @@ test("only the Girl Life mod-name prompt is eligible for the file picker", () =>
   assert.equal(girlLife.modDirectory("Enter a new name"), undefined);
 });
 
+test("game commands and web links use the shadcn link variant while explicit accents stay distinct", () => {
+  const main =
+    '<a href="exec:go">Go</a> <a href="https://example.org/">Wiki</a>' +
+    '<a href="exec:stop" style="color:red">Stop</a> <a name="chapter">Chapter</a>';
+  const palette = readQspPalette({
+    readVariable: (name) => (name === "lcolor" ? 0xcd5a6a : 0),
+    readVariableByKey: () => "",
+  });
+  const story = workspace({ main, palette }).querySelector('[aria-label="Main"]')!;
+  const [go, wiki, stop] = story.querySelectorAll("button, a");
+  for (const link of [go, wiki]) {
+    assert.equal(link.style.color, "");
+    assert.ok(link.classList.contains("text-primary"));
+    assert.ok(link.classList.contains("underline"));
+  }
+  assert.equal(stop.style.color, "red");
+  assert.equal(story.querySelector("span")?.style.color, "");
+  const fallback = workspace({ main }).querySelector('[aria-label="Main"] button')!;
+  assert.ok(fallback.classList.contains("text-primary"));
+  assert.ok(fallback.classList.contains("underline"));
+});
+
 test("Girl Life theme previews preserve their colors even when they match the active game palette", () => {
   const palette = readQspPalette({
     readVariable: (name) => ({ bcolor: 0x362b00, fcolor: 0x969483 })[name] ?? 0,
@@ -94,6 +116,26 @@ test("Girl Life theme previews preserve their colors even when they match the ac
     assert.equal(cell.style.outlineOffset, "-3px");
   }
   assert.equal(cells[samples.length].style.backgroundColor, "var(--background)");
+});
+
+test("Solarized menu rows share a readable link color on the player's alternating surfaces", () => {
+  const palette = girlLife.readPalette({
+    readVariable: (name) => ({ bcolor: 0x362b00, fcolor: 0x969483, lcolor: 0xd28b26 })[name] ?? 0,
+    readVariableByKey: (_name, key) => (key === "table_bg" ? "#073642" : "#054453"),
+  } as Parameters<typeof readQspPalette>[0]);
+  const rows = ["#073642", "#054453", "#268bd2"].map(
+    (color) => `<tr><td bgcolor="${color}"><a href="exec:order">80</a></td></tr>`,
+  );
+  const main = `<table>${rows.join("")}</table>`;
+  const [first, second, other] = workspace({ main, palette }).querySelectorAll("td");
+  assert.equal(first.style.backgroundColor, "var(--background)");
+  assert.equal(second.style.backgroundColor, "var(--muted)");
+  assert.equal(colorKey(other.style.backgroundColor), "#268bd2");
+  for (const cell of [first, second]) {
+    const link = cell.querySelector("button")!;
+    assert.ok(link.classList.contains("text-primary"));
+    assert.equal(link.style.color, "");
+  }
 });
 
 test("a closed status heading keeps subsequent mod actions in source order, including duplicates", () => {

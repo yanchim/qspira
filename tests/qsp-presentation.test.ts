@@ -37,7 +37,7 @@ test("bold text and headings inherit authored warning and link colors", () => {
   assert.equal(qspStyle(document.querySelector("font") as unknown as Element).color, "red");
 });
 
-test("QSP foreground and link colors use the same theme color and preserve authored accents", () => {
+test("theme foregrounds and explicitly colored links remain distinct", () => {
   const window = new Window();
   const document = new window.DOMParser().parseFromString(
     '<span style="color: black">Body</span><a href="exec:go" style="color: black"><font color="black">Link</font></a><a href="exec:go" style="color: red">Danger</a>',

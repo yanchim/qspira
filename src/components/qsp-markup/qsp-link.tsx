@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { externalUrl } from "@/shared/external-url";
 
 const linkLayout =
-  "inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] whitespace-normal text-foreground underline";
+  "inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] whitespace-normal underline";
 
 export function QspLink({
   href,
