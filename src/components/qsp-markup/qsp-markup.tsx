@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { createElement, memo, type ReactNode } from "react";
 
 import { QspPortraitHeading } from "@/components/qsp-image-preview";
@@ -167,10 +168,18 @@ export const QspMarkup = memo(function QspMarkup({
       );
 
     if (tag === "table") {
-      return createElement(
-        "div",
-        { key, className: "my-4 max-w-full overflow-x-auto rounded-lg border border-border" },
-        createElement("table", qspPresentation(node, nodePalette), ...children),
+      const props = qspPresentation(node, nodePalette);
+      return (
+        <div
+          key={key}
+          className={cn(
+            "my-4 max-w-full overflow-x-auto rounded-lg border border-border",
+            props.style.width?.toString().endsWith("px") && "w-fit",
+            node.parentElement?.matches("center, centre") && "mx-auto",
+          )}
+        >
+          <table {...props}>{children}</table>
+        </div>
       );
     }
 

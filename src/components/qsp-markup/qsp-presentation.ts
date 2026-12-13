@@ -87,26 +87,31 @@ const tagClasses: Record<string, string> = {
   p: "my-3",
   pre: "my-4 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 font-mono text-sm whitespace-pre-wrap",
   small: "text-xs text-muted-foreground",
-  table: "w-full border-collapse text-left text-sm",
+  table: "w-full max-w-full border-collapse text-left text-sm",
   td: "border-b border-border px-3 py-2 align-top",
   th: "border-b border-border bg-muted/50 px-3 py-2 align-top font-medium",
   tr: "even:bg-muted/20",
   ul: "my-4 list-disc pl-6",
 };
 
-export function qspPresentation(node: Element, palette?: QspPalette): Record<string, unknown> {
+export function qspPresentation(node: Element, palette?: QspPalette) {
   const tag = node.tagName.toLowerCase();
-  const props: Record<string, unknown> = {
-    className: tagClasses[tag],
-    style: qspStyle(node, palette),
-    title: node.getAttribute("title") || undefined,
-  };
+  const attributes: Record<string, unknown> = {};
+  let className = tagClasses[tag];
   if (tag === "td" || tag === "th") {
     for (const name of ["colSpan", "rowSpan"] as const) {
       const value = Number(node.getAttribute(name.toLowerCase()));
-      if (Number.isInteger(value) && value > 0 && value <= 100) props[name] = value;
+      if (Number.isInteger(value) && value > 0 && value <= 100) attributes[name] = value;
     }
+    // Keep a standalone price together, even when the game makes it a link.
+    if (/^\s*\d[\d.,\s]*\p{Sc}\s*$/u.test(node.textContent))
+      className += " whitespace-nowrap [&_button]:whitespace-nowrap [&_a]:whitespace-nowrap";
   }
-  if (tag === "th" && node.hasAttribute("scope")) props.scope = node.getAttribute("scope");
-  return props;
+  if (tag === "th" && node.hasAttribute("scope")) attributes.scope = node.getAttribute("scope");
+  return {
+    ...attributes,
+    className,
+    style: qspStyle(node, palette),
+    title: node.getAttribute("title") || undefined,
+  };
 }
