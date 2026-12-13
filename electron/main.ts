@@ -3,22 +3,19 @@ import { join } from "node:path";
 import {
   app,
   BrowserWindow,
-  clipboard,
   dialog,
-  ipcMain,
-  nativeTheme,
   session,
-  systemPreferences,
   type IpcMainInvokeEvent,
   type MessageBoxOptions,
   type WebContents,
 } from "electron";
 
-import { desktopChannels } from "../src/shared/desktop";
 import { registerExternalLinks } from "./external-links";
+import { registerFileHandlers } from "./file-handlers";
 import { registerProtocols } from "./protocols";
 import { QspFiles } from "./qsp-files";
 import { registerSaveHandlers } from "./save-handlers";
+import { registerWindowHandlers } from "./window-handlers";
 
 app.setName("Qspira");
 
@@ -66,98 +63,6 @@ function validateSender(event: IpcMainInvokeEvent): BrowserWindow {
     throw new Error("This operation is only available to the Qspira window.");
   }
   return mainWindow;
-}
-
-function registerTitleBarHandler() {
-  if (process.platform !== "win32" && process.platform !== "linux") return;
-
-  ipcMain.handle(
-    desktopChannels.setTitleBarColors,
-    (event, background: unknown, foreground: unknown, theme: unknown) => {
-      const window = validateSender(event);
-      const colorPattern = /^#[0-9a-f]{6}$/i;
-      if (
-        typeof background !== "string" ||
-        !colorPattern.test(background) ||
-        typeof foreground !== "string" ||
-        !colorPattern.test(foreground)
-      ) {
-        throw new TypeError("Expected sRGB title bar colors.");
-      }
-      if (theme !== "system" && theme !== "light" && theme !== "dark") {
-        throw new TypeError("Expected a supported theme.");
-      }
-
-      if (process.platform === "win32" && nativeTheme.themeSource !== theme) {
-        // Windows draws caption button hover states using Electron's native theme.
-        nativeTheme.themeSource = theme;
-      }
-
-      const forcedColors = process.platform === "win32" && nativeTheme.inForcedColorsMode;
-      window.setTitleBarOverlay({
-        color: forcedColors ? systemPreferences.getColor("window") : background,
-        symbolColor: forcedColors ? systemPreferences.getColor("window-text") : foreground,
-      });
-    },
-  );
-}
-
-function registerFileHandlers() {
-  ipcMain.handle(desktopChannels.pickQspFile, async (event) => {
-    const window = validateSender(event);
-    const access = files;
-    const result = await dialog.showOpenDialog(window, {
-      title: "Open QSP game",
-      defaultPath: access.qspDirectory,
-      filters: [{ name: "QSP game", extensions: ["qsp"] }],
-      properties: ["openFile"],
-    });
-    return result.canceled || !result.filePaths[0]
-      ? null
-      : access.selectQspFile(result.filePaths[0]);
-  });
-  ipcMain.handle(
-    desktopChannels.pickQspLibrary,
-    async (event, root: unknown, directory: unknown) => {
-      const window = validateSender(event);
-      const access = files;
-      const folder = await access.findResourceDirectory(root, directory);
-      if (!folder) throw new Error("The mod folder was not found in the selected game resources.");
-      const result = await dialog.showOpenDialog(window, {
-        title: "Choose a QSP mod",
-        defaultPath: folder,
-        filters: [{ name: "QSP mod", extensions: ["qsp"] }],
-        properties: ["openFile"],
-      });
-      if (result.canceled || !result.filePaths[0]) return null;
-      if ((await access.findResourceDirectory(root, directory)) !== folder) return null;
-      return access.selectQspLibrary(result.filePaths[0], folder);
-    },
-  );
-  ipcMain.handle(desktopChannels.pickResourceFolder, async (event) => {
-    const window = validateSender(event);
-    const access = files;
-    const result = await dialog.showOpenDialog(window, {
-      title: "Choose resource folder",
-      defaultPath: access.qspDirectory,
-      properties: ["openDirectory"],
-    });
-    return result.canceled || !result.filePaths[0]
-      ? null
-      : access.selectFolder(result.filePaths[0]);
-  });
-  ipcMain.handle(desktopChannels.readFile, (event, path: unknown) => {
-    validateSender(event);
-    return files.readFile(path);
-  });
-  ipcMain.handle(desktopChannels.findResource, (event, root: unknown, key: unknown) => {
-    validateSender(event);
-    return files.findResource(root, key);
-  });
-  ipcMain.handle(desktopChannels.releaseAccess, (event, access: unknown) => {
-    validateSender(event);
-    files.release(access);
-  });
 }
 
 function resetFileAccess() {
@@ -255,15 +160,10 @@ app
   .whenReady()
   .then(() => {
     registerProtocols(join(import.meta.dirname, "../renderer"), () => files);
-    registerTitleBarHandler();
-    registerFileHandlers();
+    registerWindowHandlers(validateSender);
+    registerFileHandlers(validateSender, () => files);
     registerSaveHandlers(validateSender, (path) => files.saveGamePath(path));
     registerExternalLinks(validateSender);
-    ipcMain.handle(desktopChannels.copyText, (event, text: unknown) => {
-      validateSender(event);
-      if (typeof text !== "string") throw new TypeError("Expected clipboard text.");
-      return clipboard.writeText(text);
-    });
     session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) =>
       canUseFullscreen(webContents, permission, details),
     );
