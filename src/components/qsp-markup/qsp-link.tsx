@@ -37,9 +37,7 @@ export function QspLink({
         title={title}
         data-qsp-image-choice={imageChoice || undefined}
         className={
-          imageChoice
-            ? "m-1 inline-flex h-32 w-24 max-w-full p-2 align-middle sm:h-40 sm:w-32 lg:h-44 lg:w-36"
-            : linkLayout
+          imageChoice ? "m-1 inline-flex h-auto w-auto max-w-full p-2 align-middle" : linkLayout
         }
         type="button"
         onClick={() => execute(code)}

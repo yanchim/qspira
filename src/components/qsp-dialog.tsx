@@ -118,6 +118,7 @@ export function QspDialog({
                   onClick={() => onResolve(index)}
                 >
                   <QspListLabel
+                    palette={markup.palette}
                     item={item}
                     html={request.html}
                     resolveResource={markup.resolveResource}

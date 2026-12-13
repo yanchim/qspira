@@ -151,6 +151,53 @@ test("a closed status heading keeps subsequent mod actions in source order, incl
   );
 });
 
+test("status meters follow the game's label order, size and fill, preserving complex bars", () => {
+  const label = '<td style="font-size:130%"><b>Health</b></td>';
+  const bar =
+    '<td><table width="90"><tr><td width="55%" bgcolor="#fe640b">55</td><td width="45%"></td></tr></table></td>';
+  const stats = `<table><tr>${bar}${label}</tr><tr>${label}${bar}</tr><tr>${label}${bar.replace(">55<", ">55/100<")}</tr></table>`;
+  const panel = workspace({ stats }).querySelector('[aria-label="Stats content"]')!;
+  const meters = panel.querySelectorAll('[data-slot="progress"]');
+  assert.equal(meters.length, 2);
+  for (const [index, meter] of Array.from(meters).entries()) {
+    const label = meter.querySelector('[data-slot="progress-label"]')!;
+    assert.equal(label.querySelector("b")?.textContent, "Health");
+    assert.equal(label.classList.contains("@xs:order-last"), index === 0);
+    assert.equal(meter.getAttribute("aria-valuenow"), "55");
+    assert.equal(meter.getAttribute("aria-valuetext"), "55");
+    assert.equal(meter.style.getPropertyValue("--bar-width"), "90px");
+    assert.equal(colorKey(meter.style.getPropertyValue("--primary")), "#fe640b");
+    assert.equal(meter.style.fontSize, "130%");
+  }
+  assert.equal(panel.querySelector("table")?.textContent, "55/100");
+});
+
+test("media dimensions and inline labels survive the player controls", () => {
+  const doc = workspace({
+    main:
+      '<img src="icon.png" height="96"><a href="exec:go"><img src="images/pc/items/dress.png" height="250"></a>' +
+      '<video width="80%" height="200" src="video.mp4"></video><font face="Tahoma" size="+1">Note</font>',
+    stats:
+      '<table><tr><td><a href="exec:go"><img height="48" src="icon.png" alt="Status"></a></td></tr></table>',
+    actions: [{ name: "<center><b>Start</b></center>" }],
+    objects: [{ name: '<font color="red"><a href="exec:other">Emergency</a></font>' }],
+    resolveResource: (path: string) => "blob:" + path,
+    resourcePaths: new Set(["icon.png"]),
+  });
+  const main = doc.querySelector('[aria-label="Main"]')!;
+  assert.equal(main.querySelector("img")?.style.height, "96px");
+  assert.equal(main.querySelector("[data-qsp-image-choice] img")?.style.height, "250px");
+  assert.equal(main.querySelector("video")?.style.width, "80%");
+  assert.equal(main.querySelector("video")?.style.height, "200px");
+  assert.equal(main.querySelector("font")?.style.fontFamily, "Tahoma");
+  assert.equal(main.querySelector("font")?.style.fontSize, "1.125em");
+  assert.equal(doc.querySelector('button[aria-label="Status"]')?.style.width, "62px");
+  assert.equal(doc.querySelector('[aria-label="Action list"] button b')?.textContent, "Start");
+  const object = doc.querySelector('[aria-label="Object list"] button')!;
+  assert.equal(object.querySelector("a,button"), null);
+  assert.equal(object.querySelector("span[style]")?.style.color, "red");
+});
+
 test("image links remain named controls when their whole icon table has missing resources", () => {
   const stats =
     '<table><tr><td><a href="exec:savegame"><img src="save.png" title="Quick save"></a></td><td><a href="exec:opengame"><img src="load.png" alt="Quick load"></a></td></tr></table>';

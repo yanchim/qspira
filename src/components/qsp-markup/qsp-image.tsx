@@ -1,7 +1,7 @@
 import { imageDimension, imageLabel } from "@/lib/qsp-image-model";
 import type { QspPalette } from "@/lib/qsp-palette";
 
-import { qspStyle } from "./qsp-style";
+import { mediaSize, qspStyle } from "./qsp-style";
 
 export function imageChoiceLabel(anchor: Element): string {
   const image = anchor.querySelector("img");
@@ -31,26 +31,32 @@ export function QspImage({
   choice = false,
 }: {
   node: Element;
-  src: string;
+  src?: string;
   palette?: QspPalette;
   choice?: boolean;
 }) {
+  const link = node.closest("a[href]");
+  if (!src) {
+    if (!link) return null;
+    return link.textContent.trim() ? node.getAttribute("alt") : imageLabel(node);
+  }
   const width = imageDimension(node, "width");
   const height = imageDimension(node, "height");
   const title = node.getAttribute("title") || undefined;
+  const size = mediaSize(node);
   if (choice)
     return (
       <img
         src={src}
         title={title}
         alt={node.getAttribute("alt") ?? title ?? ""}
-        className="block size-full object-contain"
+        style={{ aspectRatio: "4 / 5", ...size }}
+        className="block max-h-[75dvh] max-w-full object-contain"
       />
     );
   const small = [width, height].some((size) => size !== undefined && size <= 64);
-  const style = qspStyle(node, palette);
+  const style = { ...size, ...qspStyle(node, palette) };
   const fillsFrame = style.width === "100%" && style.height === "100%";
-  const link = node.closest("a[href]");
   return (
     <img
       src={src}

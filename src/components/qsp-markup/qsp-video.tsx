@@ -1,20 +1,52 @@
 import { VideoOff } from "lucide-react";
-import { useState } from "react";
+import { createElement, useState, type CSSProperties } from "react";
 
 import { useSoundSettings } from "@/components/sound-settings-provider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { readQspVideoSources } from "@/lib/qsp-video-sources";
+
+import { mediaSize } from "./qsp-style";
+
+export function renderQspVideo(
+  node: Element,
+  key: number,
+  resolveResource: (path: string) => string | undefined,
+) {
+  const files = readQspVideoSources(node);
+  const resolved = files.flatMap(({ path, type, media }) => {
+    const src = resolveResource(path);
+    return src ? [{ src, type, media }] : [];
+  });
+  const direct = node.hasAttribute("src");
+  const path = files
+    .map((file) => file.path)
+    .filter(Boolean)
+    .join(", ");
+  return createElement(QspVideo, {
+    key: JSON.stringify([key, path, resolved]),
+    src: direct ? resolved[0]?.src : undefined,
+    sources: direct ? [] : resolved,
+    path,
+    size: mediaSize(node),
+    autoplay: node.hasAttribute("autoplay"),
+    muted: node.hasAttribute("muted"),
+    loop: node.hasAttribute("loop"),
+  });
+}
 
 // Game-provided videos have no caption tracks.
 // oxlint-disable jsx-a11y/media-has-caption
 export function QspVideo({
   src,
   sources,
+  size,
   path,
   autoplay,
   muted: gameMuted = false,
   loop,
 }: {
   src?: string;
+  size?: CSSProperties;
   sources: { src: string; type?: string; media?: string }[];
   path: string;
   autoplay: boolean;
@@ -41,7 +73,8 @@ export function QspVideo({
   }
   return (
     <video
-      className="mx-auto my-5 max-h-[65vh] w-full rounded-lg border border-border bg-black"
+      style={{ width: size?.height ? "auto" : "100%", ...size }}
+      className="mx-auto my-5 max-h-[65vh] max-w-full rounded-lg border border-border bg-black object-contain"
       src={src}
       autoPlay={autoplay}
       muted={muted}

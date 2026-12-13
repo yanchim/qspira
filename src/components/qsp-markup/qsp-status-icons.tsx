@@ -3,12 +3,12 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
-import { imageLabel } from "@/lib/qsp-image-model";
+import { imageDimension, imageLabel } from "@/lib/qsp-image-model";
 import { readQspExec } from "@/lib/qsp-markup";
 
 import { hasTableBackground } from "./qsp-style";
 
-type StatusIcon = { action: string; src: string; label: string };
+type StatusIcon = { action: string; src: string; label: string; size: number };
 const tooltipSides = ["top", "bottom", "right"] as const;
 
 export function renderQspStatusIcons(
@@ -31,7 +31,12 @@ export function renderQspStatusIcons(
     const src = image && resolveResource(image.getAttribute("src") ?? "");
     // A mixed or incomplete icon table uses the regular renderer and its text fallbacks.
     if (!image || !action || !src) return null;
-    entries.push({ action, src, label: imageLabel(image) });
+    entries.push({
+      action,
+      src,
+      label: imageLabel(image),
+      size: imageDimension(image, "height") ?? imageDimension(image, "width") ?? 36,
+    });
   }
   return <StatusIconGrid key={key} entries={entries} execute={execute} />;
 }
@@ -45,7 +50,7 @@ function StatusIconGrid({
 }) {
   const grid = useRef<HTMLDivElement>(null);
   return (
-    <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-2">
+    <div ref={grid} className="flex flex-wrap gap-2">
       {entries.map((entry, index) => (
         <StatusIconButton key={index} entry={entry} grid={grid} execute={execute} />
       ))}
@@ -97,13 +102,14 @@ function StatusIconButton({
             ref={icon}
             variant="outline"
             size="icon"
-            className="size-12"
+            className="aspect-square h-auto max-w-full p-1.5"
+            style={{ width: entry.size + 14 }}
             aria-label={entry.label}
             onClick={() => execute(entry.action)}
           />
         }
       >
-        <img src={entry.src} alt="" className="size-9 object-contain" />
+        <img src={entry.src} alt="" className="size-full object-contain" />
       </TooltipTrigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner

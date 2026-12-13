@@ -10,9 +10,11 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { useQspShortcuts } from "@/hooks/use-qsp-shortcuts";
 import type { QspListItem } from "@/lib/qsp-engine/contracts";
+import type { QspPalette } from "@/lib/qsp-palette";
 import { plainText } from "@/lib/qsp-text";
 
 type ListProps = {
+  palette?: QspPalette;
   busy: boolean;
   htmlEnabled: boolean;
   resolveResource: (path: string) => string | undefined;
@@ -20,6 +22,7 @@ type ListProps = {
 
 export function QspObjects({
   busy,
+  palette,
   displayObjects,
   htmlEnabled,
   resolveResource,
@@ -45,6 +48,7 @@ export function QspObjects({
             onClick={() => selectObject(index, htmlEnabled ? plainText(item.name) : item.name)}
           >
             <QspListLabel
+              palette={palette}
               item={item}
               html={htmlEnabled}
               resolveResource={resolveResource}
@@ -59,6 +63,7 @@ export function QspObjects({
 
 export function QspChoices({
   busy,
+  palette,
   showChoices,
   showInput,
   htmlEnabled,
@@ -109,6 +114,7 @@ export function QspChoices({
                   >
                     <Kbd className="shrink-0 tabular-nums">{index + 1}</Kbd>
                     <QspListLabel
+                      palette={palette}
                       item={item}
                       html={htmlEnabled}
                       resolveResource={resolveResource}

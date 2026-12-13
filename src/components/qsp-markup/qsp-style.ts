@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { imageDimension } from "../../lib/qsp-image-model.ts";
 import { colorKey, paletteColor, type QspPalette } from "../../lib/qsp-palette.ts";
 
 // Layout and typography used by QSP stories. Resource-loading CSS and page-wide
@@ -83,6 +84,19 @@ function hasFixedBackground(node: Element, palette: QspPalette): boolean {
   return false;
 }
 
+// Tailwind's media reset (height: auto) wins over presentation attributes.
+export function mediaSize(node: Element): CSSProperties {
+  const size: CSSProperties = {};
+  for (const key of ["width", "height"] as const) {
+    const attr = node.getAttribute(key)?.trim();
+    const value =
+      (node as HTMLElement).style?.[key] ||
+      (attr?.endsWith("%") ? dimension(attr) : imageDimension(node, key));
+    if (value) size[key] = value;
+  }
+  return size;
+}
+
 export function qspStyle(node: Element, palette?: QspPalette): CSSProperties {
   const style: Record<string, string> = {};
   const tag = node.tagName.toLowerCase();
@@ -104,10 +118,15 @@ export function qspStyle(node: Element, palette?: QspPalette): CSSProperties {
   if (legacy.color) style.color = legacy.color;
   if (legacy.backgroundColor) style.backgroundColor = legacy.backgroundColor;
   if (tag === "font") {
+    const face = node.getAttribute("face");
+    if (face) {
+      legacy.fontFamily = face;
+      if (legacy.fontFamily) style.fontFamily = legacy.fontFamily;
+    }
     const size = node.getAttribute("size") ?? "";
     if (/^[+-]?\d$/.test(size)) {
       const level = /^[+-]/.test(size) ? 3 + Number(size) : Number(size);
-      style.fontSize = ["0.625rem", "0.8125rem", "1rem", "1.125rem", "1.5rem", "2rem", "3rem"][
+      style.fontSize = ["0.625em", "0.8125em", "1em", "1.125em", "1.5em", "2em", "3em"][
         Math.max(1, Math.min(7, level)) - 1
       ];
     }

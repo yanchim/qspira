@@ -136,7 +136,9 @@ export function QspWorkspace({
           !hiddenWindows.includes("objects") &&
           visible[QspPanel.OBJS] !== false &&
           displayObjects.length > 0 && (
-            <QspObjects {...{ busy, displayObjects, htmlEnabled, resolveResource, selectObject }} />
+            <QspObjects
+              {...{ busy, palette, displayObjects, htmlEnabled, resolveResource, selectObject }}
+            />
           )
         }
         choices={
@@ -144,6 +146,7 @@ export function QspWorkspace({
             <QspChoices
               {...{
                 busy,
+                palette,
                 showChoices,
                 showInput,
                 htmlEnabled,

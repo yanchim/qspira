@@ -3,11 +3,10 @@ import { createElement, memo, type ReactNode } from "react";
 import { QspPortraitHeading } from "@/components/qsp-image-preview";
 import type { QspInlineImage } from "@/hooks/use-qsp-scene-view";
 import { genericCompatibility, type QspCompatibility } from "@/lib/qsp-compatibility";
-import { imageLabel, isQspImageChoice } from "@/lib/qsp-image-model";
+import { isQspImageChoice } from "@/lib/qsp-image-model";
 import { normalizeQspText, parseQspMarkup } from "@/lib/qsp-markup";
 import type { QspPalette } from "@/lib/qsp-palette";
 import type { ResourcePaths } from "@/lib/qsp-resources";
-import { readQspVideoSources } from "@/lib/qsp-video-sources";
 
 import { QspImage, imageChoiceLabel } from "./qsp-image";
 import { QspLink } from "./qsp-link";
@@ -16,7 +15,13 @@ import { renderShoppingPage } from "./qsp-shopping-cart";
 import { renderQspStatusHeading } from "./qsp-status-heading";
 import { qspStyle } from "./qsp-style";
 import { renderStatusTable, renderStoryTable } from "./qsp-table";
-import { QspVideo } from "./qsp-video";
+import { renderQspVideo } from "./qsp-video";
+
+type RenderContext = {
+  originalLayout?: boolean;
+  portrait?: QspInlineImage;
+  preserveColors?: boolean;
+};
 
 const tableStructure = new Set([
   "caption",
@@ -72,13 +77,7 @@ export const QspMarkup = memo(function QspMarkup({
   const body = inlineImage?.heading.ownerDocument.body ?? parseQspMarkup(html).body;
   const colorPreviews = palette && !status ? compatibility.findColorPreviews?.(body) : undefined;
 
-  function renderNode(
-    node: Node,
-    key: number,
-    originalLayout = false,
-    portrait?: QspInlineImage,
-    preserveColors = false,
-  ): ReactNode {
+  function renderNode(node: Node, key: number, context: RenderContext): ReactNode {
     if (node.nodeType === Node.TEXT_NODE) {
       const content = normalizeQspText(node.textContent ?? "");
       // Keep QSP line breaks around inline links, including whitespace-only fragments.
@@ -94,19 +93,21 @@ export const QspMarkup = memo(function QspMarkup({
 
     const tag = node.tagName.toLowerCase();
     if (discardedTags.has(tag)) return null;
-    const authoredColors = preserveColors || colorPreviews?.has(node);
-    const nodePalette = authoredColors ? undefined : palette;
+    const { originalLayout, portrait } = context;
+    const childContext = colorPreviews?.has(node) ? { ...context, preserveColors: true } : context;
+    const nodePalette = childContext.preserveColors ? undefined : palette;
     if (!originalLayout && node instanceof HTMLTableElement && !node.caption && !node.tFoot) {
       const table = status
         ? renderStatusTable(node, key, execute, resolveResource, (child, index) =>
-            renderNode(child, index, true),
+            renderNode(child, index, { originalLayout: true }),
           )
         : renderStoryTable(
             node,
             key,
             execute,
             compatibility,
-            (child, index) => renderNode(child, index, false, undefined, authoredColors),
+            (child, index) =>
+              renderNode(child, index, { preserveColors: childContext.preserveColors }),
             portrait,
           );
       if (table) return table;
@@ -124,50 +125,22 @@ export const QspMarkup = memo(function QspMarkup({
       !hasRenderableContent(node, resolveResource)
     )
       return null;
-    const children = Array.from(node.childNodes, (child, index) =>
-      renderNode(child, index, originalLayout, portrait, authoredColors),
-    );
-    if (!tags.has(tag)) return createElement("span", { key }, ...children);
-
-    if (tag === "img") {
-      const src = resolveResource(node.getAttribute("src") ?? "");
-      if (!src) {
-        const link = node.closest("a[href]");
-        if (!link) return null;
-        return link.textContent.trim() ? node.getAttribute("alt") : imageLabel(node);
-      }
+    if (tag === "img")
       return (
         <QspImage
           key={key}
           node={node}
-          src={src}
+          src={resolveResource(node.getAttribute("src") ?? "")}
           palette={nodePalette}
           choice={!status && isQspImageChoice(node.closest("a"), compatibility)}
         />
       );
-    }
+    if (tag === "video") return renderQspVideo(node, key, resolveResource);
 
-    if (tag === "video") {
-      const files = readQspVideoSources(node);
-      const resolved = files.flatMap(({ path, type, media }) => {
-        const src = resolveResource(path);
-        return src ? [{ src, type, media }] : [];
-      });
-      const direct = node.hasAttribute("src");
-      const path = files
-        .map((file) => file.path)
-        .filter(Boolean)
-        .join(", ");
-      return createElement(QspVideo, {
-        key: JSON.stringify([key, path, resolved]),
-        src: direct ? resolved[0]?.src : undefined,
-        sources: direct ? [] : resolved,
-        path,
-        autoplay: node.hasAttribute("autoplay"),
-        muted: node.hasAttribute("muted"),
-        loop: node.hasAttribute("loop"),
-      });
-    }
+    const children = Array.from(node.childNodes, (child, index) =>
+      renderNode(child, index, childContext),
+    );
+    if (!tags.has(tag)) return createElement("span", { key }, ...children);
 
     if (tag === "a") {
       const imageChoice = !status && isQspImageChoice(node, compatibility);
@@ -215,7 +188,8 @@ export const QspMarkup = memo(function QspMarkup({
     );
   }
 
-  const render = (node: Node, index: number) => renderNode(node, index, false, inlineImage);
+  const context = { portrait: inlineImage };
+  const render = (node: Node, index: number) => renderNode(node, index, context);
   if (status) return <>{Array.from(body.childNodes, render)}</>;
   const shop =
     compatibility.readCart && renderShoppingPage(body, compatibility.readCart, execute, render);
