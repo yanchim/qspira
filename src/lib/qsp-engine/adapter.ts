@@ -1,4 +1,5 @@
 import { formatQspError } from "../qsp-startup.ts";
+import { callbackIndex, QspCallbacks } from "./callbacks.ts";
 import {
   QspPanel,
   type EngineId,
@@ -34,35 +35,9 @@ export function adaptQspEngine(
   let loadRequest: RawQspEngine | undefined;
   const pending = new Set<{ owner: RawQspEngine; reject(reason: Error): void; retire(): void }>();
   const idle = new Set<() => void>();
-  const callbacks = new Set<object>();
-  const callbackWaiters = new Set<() => void>();
+  const callbacks = new QspCallbacks();
   const viewListeners = new Set<QspEvents["view"]>();
   const savedViewRequests = new Map<RawQspEngine, object>();
-  const callbackIndex: Partial<Record<keyof QspEvents, number>> = {
-    menu: 1,
-    msg: 1,
-    input: 1,
-    version: 1,
-    wait: 1,
-    open_game: 2,
-    save_game: 1,
-    load_save: 1,
-    is_play: 1,
-    play_file: 2,
-    close_file: 1,
-  };
-  function waitForCallbacks(baseline: Set<object>) {
-    return new Promise<void>((resolve) => {
-      const check = () => {
-        if (!instances.active || Array.from(callbacks).every((token) => baseline.has(token))) {
-          callbackWaiters.delete(check);
-          resolve();
-        }
-      };
-      callbackWaiters.add(check);
-      check();
-    });
-  }
   const cancelled = () => new Error("This game session has ended.");
   function emitView(owner: RawQspEngine, path: unknown) {
     const origin = savedViewRequests.delete(owner) ? "save" : "script";
@@ -77,7 +52,6 @@ export function adaptQspEngine(
     for (const operation of pending) operation.reject(reason);
     pending.clear();
     callbacks.clear();
-    for (const check of Array.from(callbackWaiters)) check();
     for (const resolve of idle) resolve();
     idle.clear();
     viewListeners.clear();
@@ -110,7 +84,7 @@ export function adaptQspEngine(
     return new Promise<T | undefined>((resolve, reject) => {
       const operation = { owner: instances.raw, reject, retire: () => resolve(retired) };
       pending.add(operation);
-      const baseline = new Set(callbacks);
+      const baseline = callbacks.snapshot();
       async function execute() {
         try {
           changed();
@@ -119,7 +93,7 @@ export function adaptQspEngine(
             if (!instances.owns(operation.owner)) throw cancelled();
           }
           const value = await action();
-          if (instances.active && id === "legacy") await waitForCallbacks(baseline);
+          if (instances.active && id === "legacy") await callbacks.waitAfter(baseline);
           return value;
         } catch (error) {
           if (instances.owns(operation.owner)) handleTrap(error);
@@ -198,8 +172,7 @@ export function adaptQspEngine(
         ) {
           const respond = args[index] as (...values: unknown[]) => void;
           if (event === "load_save") loadRequest = owner;
-          const token = {};
-          callbacks.add(token);
+          const finish = callbacks.start();
           let resumed = false;
           args[index] = (...values: unknown[]) => {
             if (!instances.active || resumed) return;
@@ -221,8 +194,7 @@ export function adaptQspEngine(
             } catch (error) {
               if (!handleTrap(error)) throw error;
             } finally {
-              callbacks.delete(token);
-              for (const check of Array.from(callbackWaiters)) check();
+              finish();
             }
           };
         }
