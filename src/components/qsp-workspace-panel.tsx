@@ -2,10 +2,9 @@ import { cn } from "cn";
 import { Boxes, ChevronDown, Info, ListOrdered } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { workspacePanels, type WorkspacePanelId } from "@/lib/qsp-workspace-preferences";
+import type { WorkspacePanelId } from "@/lib/qsp-workspace-preferences";
 
 const panelIcons = {
   info: Info,
@@ -20,26 +19,6 @@ export function QspWorkspacePanelTitle({ id, title }: { id: WorkspacePanelId; ti
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="truncate">{title}</span>
     </>
-  );
-}
-
-export function QspWorkspacePanelBody({
-  id,
-  children,
-}: {
-  id: WorkspacePanelId;
-  children: ReactNode;
-}) {
-  return id === "info" ? (
-    <QspScrollArea
-      className="min-h-0 lg:flex-1"
-      label={`${workspacePanels.info} content`}
-      viewportClassName="h-auto max-h-[35dvh] [overflow-anchor:none] lg:h-full lg:max-h-none"
-    >
-      <div className="px-4 pb-4">{children}</div>
-    </QspScrollArea>
-  ) : (
-    children
   );
 }
 
@@ -86,7 +65,7 @@ export function QspWorkspacePanel({
         )}
       </header>
       <CollapsibleContent keepMounted className="flex min-h-0 flex-col">
-        <QspWorkspacePanelBody id={id}>{children}</QspWorkspacePanelBody>
+        {children}
       </CollapsibleContent>
     </Collapsible>
   );

@@ -30,6 +30,7 @@ test("engine callbacks preserve input mode and report missing restore libraries 
       },
     },
     command,
+    refreshDisplay: () => html !== 0,
     events: {
       input: () => {},
       consumeConsole: () => false,

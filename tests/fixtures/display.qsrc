@@ -1,0 +1,23 @@
+# start
+usehtml = 1
+showstat 1
+showacts 1
+showobjs 1
+bcolor = rgb(0, 43, 54)
+fcolor = rgb(131, 148, 150)
+lcolor = rgb(38, 139, 210)
+fsize = 12
+$fname = 'Tahoma'
+disablescroll = 1
+*pl '<b>Story</b> <a href="exec:*pl 123">Continue</a>'
+*pl '<center><table width="800"><tr><td width="40%">Bowl of soup</td><td width="10%">90 <b>₽</b></td><td width="50"></td><td width="40%">Black tea</td><td width="10%"><a href="exec:*pl 456">120 <b>₽</b></a></td></tr></table></center>'
+p '<table><tr><td><table width="200"><tr><td width="55%" bgcolor="#fe640b">55</td><td width="45%"></td></tr></table></td><td nowrap>&nbsp;Mood</td></tr>'
+p '<tr><td><table width="200"><tr><td width="31%" bgcolor="#a6da95">31</td><td width="69%"></td></tr></table></td><td nowrap>&nbsp;Weight gain</td></tr>'
+pl '<tr><td><table width="200"><tr><td width="100%" bgcolor="#a6da95">100</td></tr></table></td><td nowrap>&nbsp;Sleep</td></tr></table>'
+pl '<table><tr><td nowrap>&nbsp;Strength&nbsp;</td><td><table width="90"><tr><td width="36%" bgcolor="#fe640b">36</td><td width="64%"></td></tr></table></td></tr></table>'
+addobj '<center><font color="red">Emergency</font></center>'
+act '<b>Switch HTML</b>': usehtml = 1 - usehtml
+act 'Change colors': bcolor = rgb(255, 255, 255) & fcolor = rgb(0, 0, 0) & lcolor = rgb(106, 90, 205)
+act 'Reset': bcolor = 0 & fcolor = 0 & lcolor = 0 & fsize = 0 & $fname = '' & disablescroll = 0
+act 'Append': *pl '<div style="height:1400px">More story</div>' & pl '<div style="height:1400px">More stats</div>'
+--- start ---------------------------------

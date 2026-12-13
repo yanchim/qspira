@@ -34,7 +34,7 @@ export function QspObjects({
       label="Object list"
       viewportClassName="h-auto max-h-[35dvh] lg:h-full lg:max-h-none"
     >
-      <div className="flex flex-col gap-1 px-2 pb-3">
+      <div className="flex flex-col gap-1 px-2 pt-2 pb-3">
         {displayObjects.map(({ item, index }) => (
           <Button
             variant="ghost"
@@ -92,7 +92,7 @@ export function QspChoices({
           label="Action list"
           viewportClassName="h-auto lg:h-full"
         >
-          <div className="flex flex-col gap-3 px-4 pb-4">
+          <div className="flex flex-col gap-3 px-4 pt-2 pb-4">
             {actions.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 {actions.map((item, index) => (
@@ -125,7 +125,7 @@ export function QspChoices({
       )}
       {showInput && (
         <form
-          className="shrink-0 px-4 pb-4"
+          className="shrink-0 px-4 py-2"
           onSubmit={(event) => {
             event.preventDefault();
             submitInput();

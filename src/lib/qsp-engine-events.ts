@@ -15,13 +15,12 @@ import { plainText } from "./qsp-text";
 import type { QspWorldSession } from "./qsp-world-session";
 
 export type QspEventSink = Required<Pick<SaveEvents, "notify">> & {
-  main(text: string): void;
+  main(text: string, isNew?: boolean): void;
   stats(text: string): void;
   actions(items: QspListItem[]): void;
   objects(items: QspListItem[]): void;
   input(text: string): void;
   panel(panel: number, shown: boolean): void;
-  html(enabled: boolean): void;
   dialog(prompt: QspPrompt, callback: (value?: string | number) => void): void;
   consumeConsole(): boolean;
   view(path: string, origin: QspViewOrigin): void;
@@ -35,6 +34,7 @@ export function bindQspEvents({
   scheduler,
   world,
   current,
+  refreshDisplay,
   readResource,
   findResource,
   events,
@@ -45,33 +45,27 @@ export function bindQspEvents({
   scheduler: QspScheduler;
   world: QspWorldSession;
   current: () => boolean;
+  refreshDisplay: () => boolean;
   readResource: (file: ResourceFile) => Promise<ArrayBuffer>;
   findResource?: FindResource;
   events: QspEventSink;
 }) {
   const { resources } = world;
-  const updateHtml = () => {
-    events.html(api.readVariable("usehtml") !== 0);
-  };
-  api.on("main_changed", (text) => {
+  api.on("main_changed", (text, isNew) => {
     resources.prepareMarkup(text);
-    events.main(text);
-    updateHtml();
+    events.main(text, isNew);
   });
   api.on("stats_changed", (text) => {
     resources.prepareMarkup(text);
     events.stats(text);
-    updateHtml();
   });
   api.on("actions_changed", (items) => {
     resources.prepareList(items);
     events.actions(items);
-    updateHtml();
   });
   api.on("objects_changed", (items) => {
     resources.prepareList(items);
     events.objects(items);
-    updateHtml();
   });
   api.on("panel_visibility", (panel, shown) => {
     // WASM 1.5.1 emits 0/1 despite declaring this value as a boolean.
@@ -88,7 +82,7 @@ export function bindQspEvents({
     respond(type === "player" ? "Qspira" : type === "platform" ? "browser" : api.version());
   });
   api.on("msg", (message, close) => {
-    const html = api.readVariable("usehtml") !== 0;
+    const html = refreshDisplay();
     if (html) resources.prepareMarkup(message);
     events.dialog(
       { kind: "message", text: message, html },
@@ -106,7 +100,7 @@ export function bindQspEvents({
         });
       else respond(input);
     });
-    const text = api.readVariable("usehtml") !== 0 ? plainText(message) : message;
+    const text = refreshDisplay() ? plainText(message) : message;
     events.dialog({ kind: "input", text, engine: api.id }, callback);
   });
   api.on("menu", (items, select) => {
@@ -118,12 +112,15 @@ export function bindQspEvents({
       {
         kind: "menu",
         items,
-        html: api.readVariable("usehtml") !== 0,
+        html: refreshDisplay(),
       },
       callback,
     );
   });
-  api.on("wait", (ms, complete) => scheduler.wait(ms, command.suspend(complete)));
+  api.on("wait", (ms, complete) => {
+    refreshDisplay();
+    scheduler.wait(ms, command.suspend(complete));
+  });
   api.on("timer", (ms) => scheduler.setTimer(ms));
   api.on("view", (path, origin) => {
     resources.prepare(path);
@@ -212,11 +209,10 @@ export function bindQspEvents({
         if (failure) command.fail(failure);
         done();
       });
+      if (!path) refreshDisplay();
       void world.saves[method](path, resume);
     };
   }
   api.on("save_game", saveRequest("onSave"));
   api.on("load_save", saveRequest("onLoad"));
-
-  return updateHtml;
 }

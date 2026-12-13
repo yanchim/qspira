@@ -2,16 +2,34 @@ import { ImageOff, Info } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 
 import { QspMarkup } from "@/components/qsp-markup/qsp-markup";
+import { QspScrollArea } from "@/components/qsp-scroll-area";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { parseQspMarkup } from "@/lib/qsp-markup";
 import type { ResourcePaths } from "@/lib/qsp-resources";
+import { workspacePanels } from "@/lib/qsp-workspace-preferences";
 
 type Props = Omit<ComponentProps<typeof QspMarkup>, "inlineImage" | "resourcePaths" | "status"> & {
   resourcePaths: ResourcePaths;
 };
 
-export function QspStats({ html, enabled, resourcePaths, ...markup }: Props) {
+export function QspStats({ disableScroll, ...props }: Props & { disableScroll?: boolean }) {
+  return (
+    <QspScrollArea
+      className="min-h-0 lg:flex-1"
+      description={props.html}
+      disableScroll={disableScroll}
+      label={`${workspacePanels.info} content`}
+      viewportClassName="h-auto max-h-[35dvh] [overflow-anchor:none] lg:h-full lg:max-h-none"
+    >
+      <div className="px-4 pt-2 pb-4">
+        <StatsContent {...props} />
+      </div>
+    </QspScrollArea>
+  );
+}
+
+function StatsContent({ html, enabled, resourcePaths, ...markup }: Props) {
   const missingImages = useMemo(
     () =>
       enabled &&

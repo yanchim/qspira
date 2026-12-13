@@ -10,11 +10,7 @@ import {
 } from "react";
 import { Workspace, useWorkspaceRef, type WorkspaceClassNames } from "react-resizable-panels";
 
-import {
-  QspWorkspacePanel,
-  QspWorkspacePanelBody,
-  QspWorkspacePanelTitle,
-} from "@/components/qsp-workspace-panel";
+import { QspWorkspacePanel, QspWorkspacePanelTitle } from "@/components/qsp-workspace-panel";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ResizableHandle } from "@/components/ui/resizable";
@@ -170,9 +166,9 @@ export function QspWorkspaceLayout({
             id={`${id}-panel`}
             data-workspace-panel={id}
             aria-label={titles[id]}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            <QspWorkspacePanelBody id={id}>{content[id]}</QspWorkspacePanelBody>
+            {content[id]}
           </section>
         )
       }

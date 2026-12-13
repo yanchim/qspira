@@ -17,10 +17,16 @@ export function QspStory({
   children,
   empty,
   backgroundSrc,
+  disableScroll,
+  description,
+  newDescription,
 }: {
   children: ReactNode;
   empty: boolean;
   backgroundSrc?: string;
+  disableScroll?: boolean;
+  description?: string;
+  newDescription?: boolean;
 }) {
   return (
     <section
@@ -29,6 +35,9 @@ export function QspStory({
       aria-label={workspacePanels.story}
     >
       <QspScrollArea
+        description={description}
+        newDescription={newDescription}
+        disableScroll={disableScroll}
         className="flex min-h-0 flex-auto flex-col lg:flex-1"
         label={`${workspacePanels.story} content`}
         viewportClassName="flex h-auto min-h-0 flex-auto flex-col lg:h-full"

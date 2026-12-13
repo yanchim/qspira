@@ -19,6 +19,8 @@ type WorkspacePlayer = Pick<
   | "stats"
   | "actions"
   | "objects"
+  | "disableScroll"
+  | "newDescription"
   | "palette"
   | "htmlEnabled"
   | "visible"
@@ -53,6 +55,7 @@ export function QspWorkspace({
     actions,
     objects,
     palette,
+    disableScroll,
     htmlEnabled,
     visible,
     userInput,
@@ -96,10 +99,13 @@ export function QspWorkspace({
     <TooltipProvider>
       <QspWorkspaceLayout
         inputOnly={!showChoices && showInput}
-        info={showInfo && <QspStats {...markup} html={stats} />}
+        info={showInfo && <QspStats {...markup} disableScroll={disableScroll} html={stats} />}
         story={
           !hiddenWindows.includes("story") && (
             <QspStory
+              disableScroll={disableScroll}
+              description={main}
+              newDescription={player.newDescription}
               empty={!main}
               backgroundSrc={visible[QspPanel.MAIN] === false ? undefined : player.backgroundSrc}
             >

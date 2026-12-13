@@ -1,6 +1,7 @@
 import { LatestRequest } from "./latest-request";
 import { QspAudio } from "./qsp-audio";
 import { QspCommandFeedback } from "./qsp-command-feedback";
+import { readQspDisplay, type QspDisplaySettings } from "./qsp-display";
 import { bindQspEvents, type QspEventSink } from "./qsp-engine-events";
 import type { EnginePreference, QspEngine } from "./qsp-engine/contracts";
 import { loadQspEngine } from "./qsp-engine/load";
@@ -33,7 +34,8 @@ export type QspRuntimeEvents = QspEventSink &
     failed(name: string, error: unknown, retained: boolean): void;
     stopped(error: WebAssembly.RuntimeError): void;
     resourcesChanged(paths: ResourcePaths): void;
-    busy(value: boolean, game?: { manualSaveDisabled: boolean; backgroundPath: string }): void;
+    display(settings: QspDisplaySettings): void;
+    busy(value: boolean, manualSaveDisabled?: boolean): void;
   };
 
 type RunningGame = {
@@ -41,6 +43,7 @@ type RunningGame = {
   world: QspWorldSession;
   scheduler: QspScheduler;
   command: QspCommandFeedback;
+  refreshDisplay: () => boolean;
   release?: () => void;
 };
 
@@ -75,6 +78,7 @@ export class QspPlayerRuntime {
   replaceResources(folder: ResourceFolder) {
     this.audio.close();
     this.resources.replace(folder.entries, folder.desktopRoot, folder.release);
+    if (this.running && !this.running.api.busy) this.running.refreshDisplay();
   }
 
   private stopGame() {
@@ -119,6 +123,14 @@ export class QspPlayerRuntime {
     let world: QspWorldSession | undefined;
     let installed = false;
     const current = () => api !== undefined && this.api === api;
+    const refreshDisplay = () => {
+      if (!api || !world || !current()) return false;
+      const display = readQspDisplay(api, world);
+      if (!current()) return false;
+      resources.prepare(display.backgroundPath);
+      events.display(display);
+      return display.htmlEnabled;
+    };
     try {
       resources.replace(game.folder.entries, game.folder.desktopRoot, game.folder.release);
       const engine = selectEngine(preference, game.name, resources.paths);
@@ -136,10 +148,10 @@ export class QspPlayerRuntime {
             return;
           }
           const manualSaveDisabled = engineApi.readVariable("nosave") !== 0;
-          const backgroundPath = engineApi.readVariable("$backimage");
+          // A command can change display variables without emitting any panel text.
+          refreshDisplay();
           if (!current()) return;
-          resources.prepare(backgroundPath);
-          events.busy(false, { manualSaveDisabled, backgroundPath });
+          events.busy(false, manualSaveDisabled);
         },
         (error) => {
           if (!current()) return;
@@ -180,26 +192,25 @@ export class QspPlayerRuntime {
         events.notify(success ? "success" : "error", title, message);
       });
       this.stopGame();
-      this.running = { api, world, scheduler, command, release: game.release };
+      this.running = { api, world, scheduler, command, refreshDisplay, release: game.release };
       this.currentResources = resources;
       this.discardCandidate = undefined;
       installed = true;
       events.installed(world, api.version());
 
-      const updateHtml = bindQspEvents({
+      bindQspEvents({
         api,
         world,
         audio: this.audio,
         scheduler,
         command,
         current,
+        refreshDisplay,
         readResource: this.readResource,
         findResource: this.findResource,
         events,
       });
       await api.restartGame();
-      if (!current()) return;
-      updateHtml();
       if (current()) events.ready();
     } catch (error) {
       if (installed ? !current() : !selected()) return;

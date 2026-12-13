@@ -7,6 +7,52 @@ import { createRoot } from "react-dom/client";
 
 import { vite } from "./helpers/player-environment.ts";
 
+for (const engine of ["legacy", "modern"] as const) {
+  test(`${engine} applies display-only actions without replacing any panel text`, async (t) => {
+    const { useQspPlayer } = await vite.ssrLoadModule("/src/hooks/use-qsp-player.ts");
+    const wasm = await readFile(
+      new URL(import.meta.resolve(`@qsp/engine-${engine}/qsp-engine.wasm`)),
+    );
+    t.mock.method(globalThis, "fetch", async () => new Response(wasm));
+    let player!: ReturnType<typeof import("../src/hooks/use-qsp-player.ts").useQspPlayer>;
+    function Player() {
+      player = useQspPlayer(false);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    t.after(async () => {
+      await act(() => root.unmount());
+      localStorage.removeItem("qspira-engine");
+    });
+    const bytes = await readFile(new URL("./fixtures/display.qsp", import.meta.url));
+    const game = new File([bytes], "display.qsp");
+    await act(() => root.render(createElement(Player)));
+    await act(() => player.setEnginePreference(engine));
+    await act(() => player.setPendingGame(game));
+    await act(async () => {
+      await player.chooseStoryFolder([game] as unknown as FileList);
+    });
+    assert.ok(player.gameReady);
+    assert.ok(player.htmlEnabled);
+    assert.equal(player.disableScroll, true);
+    assert.equal(player.palette?.backgrounds["#002b36"], "var(--background)");
+    assert.equal(player.palette?.foregrounds["#839496"], "var(--foreground)");
+    const { main, stats, palette } = player;
+    await act(() => player.chooseAction(0));
+    assert.equal(player.htmlEnabled, false);
+    assert.equal(player.palette, palette);
+    await act(() => player.chooseAction(0));
+    assert.ok(player.htmlEnabled);
+    await act(() => player.chooseAction(1));
+    assert.equal(player.palette?.backgrounds["#002b36"], undefined);
+    assert.equal(player.palette?.foregrounds["#839496"], undefined);
+    await act(() => player.chooseAction(2));
+    assert.equal(player.disableScroll, false);
+    assert.equal(player.main, main);
+    assert.equal(player.stats, stats);
+  });
+}
+
 test("the command field exposes a draft to game actions and submits it once", async (t) => {
   const { useQspPlayer } = await vite.ssrLoadModule("/src/hooks/use-qsp-player.ts");
   const wasm = await readFile(new URL(import.meta.resolve("@qsp/engine-modern/qsp-engine.wasm")));

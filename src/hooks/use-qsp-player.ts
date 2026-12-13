@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
+import { useQspCommands } from "@/hooks/use-qsp-commands";
 import { useQspGameSelection } from "@/hooks/use-qsp-game-selection";
 import { useQspPrompts } from "@/hooks/use-qsp-prompts";
 import { useQspScreen } from "@/hooks/use-qsp-screen";
@@ -7,7 +8,7 @@ import { desktop } from "@/lib/desktop";
 import { notify } from "@/lib/notifications";
 import { qspCompatibility } from "@/lib/qsp-compatibility";
 import type { QspModPicker } from "@/lib/qsp-dialog";
-import type { EnginePreference, QspEngine } from "@/lib/qsp-engine/contracts";
+import type { EnginePreference } from "@/lib/qsp-engine/contracts";
 import { readResource } from "@/lib/qsp-game-files";
 import { QspPlayerRuntime, type QspGameSource } from "@/lib/qsp-player-runtime";
 import type { ResourceFolder } from "@/lib/qsp-resources";
@@ -30,8 +31,6 @@ export function useQspPlayer(gameAudioMuted: boolean) {
   const [enginePreference, setEnginePreferenceState] = useState<EnginePreference>(storedEngine);
   const [engineVersion, setEngineVersion] = useState("");
   const [busy, setBusy] = useState(false);
-  const inputRevision = useRef(0);
-  const consoleSelected = useRef(false);
   const [saveSession, setSaveSession] = useState<QspSaveSession | null>(null);
   const {
     dialog,
@@ -45,15 +44,14 @@ export function useQspPlayer(gameAudioMuted: boolean) {
   } = useQspPrompts();
   const [fileName, setFileName] = useState("");
   const [manualSaveDisabled, setManualSaveDisabled] = useState(false);
-  const [userInput, setUserInput] = useState("");
   const [resourcePaths, setResourcePaths] = useState(() => runtime.resources.paths);
   const compatibility = qspCompatibility(fileName, resourcePaths);
   const {
     state: screen,
     events: screenEvents,
     reset: resetScreen,
-    setBackgroundPath,
   } = useQspScreen(runtime, compatibility);
+  const commands = useQspCommands(runtime, compatibility);
   const [phase, setPhase] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const gameReady = phase === "ready";
   const selection = useQspGameSelection({
@@ -101,9 +99,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
   }
 
   function resetWorldView() {
-    inputRevision.current++;
-    consoleSelected.current = false;
-    setUserInput("");
+    commands.reset();
     setManualSaveDisabled(false);
     resetScreen();
   }
@@ -163,94 +159,21 @@ export function useQspPlayer(gameAudioMuted: boolean) {
         console.error("QSP engine stopped", error);
         notify("error", "Game engine stopped", detail);
       },
-      busy(value, game) {
+      busy(value, disabled) {
         setBusy(value);
-        if (game) {
-          setManualSaveDisabled(game.manualSaveDisabled);
-          setBackgroundPath(game.backgroundPath);
-        }
+        if (disabled !== undefined) setManualSaveDisabled(disabled);
       },
-      input(text) {
-        inputRevision.current++;
-        setUserInput(text);
-      },
+      ...commands.events,
       dialog: showDialog,
-      consumeConsole() {
-        const selected = consoleSelected.current;
-        consoleSelected.current = false;
-        return selected;
-      },
     });
   }
-
-  const runOperation = useCallback(
-    (action: (api: QspEngine) => Promise<void>) => {
-      const api = runtime.api;
-      if (!api || api.busy) return;
-      void action(api).catch((error: unknown) => {
-        if (runtime.api === api) notify("error", "Could not run command", String(error));
-      });
-    },
-    [runtime],
-  );
-
-  const execute = useCallback(
-    (code: string) => {
-      runOperation((api) => api.execCode(code));
-    },
-    [runOperation],
-  );
 
   async function executeMessageLink(code: string) {
     const { api, world } = runtime;
     const saves = world?.saves;
     if (!api || dialog?.kind !== "message" || !resolveDialog(dialog.id)) return;
     await api.whenIdle();
-    if (runtime.api === api && runtime.world?.saves === saves) execute(code);
-  }
-
-  const chooseAction = useCallback(
-    (index: number) => {
-      const api = runtime.api;
-      if (!api || api.busy) return;
-      void (async () => {
-        await api.selectAction(index);
-        if (runtime.api === api) await api.execSelectedAction();
-      })().catch((error: unknown) => {
-        if (runtime.api === api) notify("error", "Could not select action", String(error));
-      });
-    },
-    [runtime],
-  );
-
-  function selectObject(index: number, label: string) {
-    if (runtime.api?.busy) return;
-    const isConsole = compatibility.isConsoleObject(label);
-    consoleSelected.current = isConsole;
-    runOperation(async (api) => {
-      if (isConsole) await api.execCode("unselect");
-      if (runtime.api === api) await api.selectObject(index);
-    });
-  }
-
-  function submitInput() {
-    runOperation((api) => api.submitInput(userInput));
-  }
-
-  async function updateInput(value: string) {
-    setUserInput(value);
-    const revision = ++inputRevision.current;
-    const api = runtime.api;
-    if (!api) return;
-    try {
-      while (api.busy) {
-        await api.whenIdle();
-        if (runtime.api !== api || revision !== inputRevision.current) return;
-      }
-      await api.setInputText(value);
-    } catch (error) {
-      if (runtime.api === api) notify("error", "Could not update input", String(error));
-    }
+    if (runtime.api === api && runtime.world?.saves === saves) commands.controls.execute(code);
   }
 
   return {
@@ -263,7 +186,7 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     engineVersion,
     ...screen,
     manualSaveDisabled,
-    userInput,
+    ...commands.controls,
     resourcePaths,
     gameReady,
     phase,
@@ -274,15 +197,10 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     saveManagers,
     resolveResource: runtime.resolveResource,
     resolveDialog,
-    execute,
     executeMessageLink,
-    chooseAction,
     canChooseAction:
       gameReady && !busy && !dialog && !saveManagers.length && !selection.pendingSelection,
     openSaveManager,
     closeSaveManager,
-    selectObject,
-    submitInput,
-    updateInput,
   };
 }
