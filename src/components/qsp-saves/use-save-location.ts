@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { desktop } from "@/lib/desktop";
+import { LatestRequest } from "@/lib/latest-request";
 import { saveStore } from "@/lib/qsp-save-store";
 import type { DesktopSaveLocation } from "@/shared/desktop";
 
 export function useSaveLocation(gamePath?: string) {
+  const [lookup] = useState(() => new LatestRequest());
   const [location, setLocation] = useState<DesktopSaveLocation | null | undefined>(
     desktop && gamePath ? undefined : null,
   );
@@ -16,33 +18,35 @@ export function useSaveLocation(gamePath?: string) {
 
   useEffect(() => {
     if (!desktop || !gamePath) return;
-    let active = true;
+    const current = lookup.start();
     void desktop.getSaveLocation(gamePath).then(
       (selected) => {
-        if (active) setLocation(selected);
+        if (current()) setLocation(selected);
       },
       () => {
-        if (active)
+        if (current())
           setError("Could not determine the active save location. Choose a folder to continue.");
       },
     );
-    return () => {
-      active = false;
-    };
-  }, [gamePath]);
+    return () => lookup.cancel();
+  }, [gamePath, lookup]);
 
-  async function chooseFolder() {
-    if (!desktop || !gamePath) return;
-    const selected = await desktop.pickSaveFolder(gamePath);
+  function applySelection(selected: DesktopSaveLocation | null) {
+    // A cancelled picker leaves the initial lookup in charge of the location.
     if (!selected) return;
+    lookup.cancel();
     setLocation(selected);
     setError("");
   }
 
+  async function chooseFolder() {
+    if (!desktop || !gamePath) return;
+    applySelection(await desktop.pickSaveFolder(gamePath));
+  }
+
   async function useAppStorage() {
     if (!desktop || !gamePath) return;
-    setLocation(await desktop.resetSaveFolder(gamePath));
-    setError("");
+    applySelection(await desktop.resetSaveFolder(gamePath));
   }
 
   const folder = location?.folder;
