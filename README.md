@@ -11,3 +11,7 @@ The web player supports the current and previous stable major versions of Chrome
 3. Click a choice or use its number key. Press `0` for choice 10; for higher numbers, type the digits in sequence.
 
 Use **Save** to store your progress and **Load** to restore it. Both dialogs show where your saves are stored. Choose **Export** to download a `.sav` file or **Import save** to add an existing file to your save list.
+
+## Desktop updates
+
+The desktop app checks GitHub for a new stable release at startup and every 24 hours while running. Choose **View release** to open the download page. You decide when to download and install the update.

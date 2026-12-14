@@ -12,6 +12,7 @@ import { QspWorkspace } from "@/components/qsp-workspace";
 import { useSoundSettings } from "@/components/sound-settings-provider";
 import { Card } from "@/components/ui/card";
 import { useQspPlayer } from "@/hooks/use-qsp-player";
+import { useUpdateCheck } from "@/hooks/use-update-check";
 import {
   readHiddenWorkspaceWindows,
   saveHiddenWorkspaceWindows,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/qsp-workspace-preferences";
 
 function App() {
+  useUpdateCheck();
   const { gameAudioMuted } = useSoundSettings();
   const player = useQspPlayer(gameAudioMuted);
   const [hiddenWindows, setHiddenWindows] = useState(readHiddenWorkspaceWindows);

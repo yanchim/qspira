@@ -1,17 +1,26 @@
 import {
+  app,
   clipboard,
   ipcMain,
   nativeTheme,
+  net,
   systemPreferences,
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from "electron";
 
 import { desktopChannels } from "../src/shared/desktop";
+import { checkForUpdate } from "./release-check";
 
 export function registerWindowHandlers(
   validateSender: (event: IpcMainInvokeEvent) => BrowserWindow,
 ) {
+  ipcMain.handle(desktopChannels.checkForUpdate, (event) => {
+    validateSender(event);
+    if (!app.isPackaged) return null;
+    return checkForUpdate(app.getVersion(), (url, options) => net.fetch(url, options));
+  });
+
   ipcMain.handle(desktopChannels.copyText, (event, text: unknown) => {
     validateSender(event);
     if (typeof text !== "string") throw new TypeError("Expected clipboard text.");

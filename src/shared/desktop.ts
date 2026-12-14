@@ -29,6 +29,7 @@ type SaveOperations = {
 };
 
 export type DesktopApi = {
+  checkForUpdate: () => Promise<string | null>;
   copyText: (text: string) => Promise<void>;
   setTitleBarColors?: (background: string, foreground: string, theme: Theme) => Promise<void>;
   getSaveLocation: (gamePath: string) => Promise<DesktopSaveLocation>;
@@ -50,6 +51,7 @@ export type DesktopApi = {
 };
 
 export const desktopChannels = {
+  checkForUpdate: "qsp:check-for-update",
   copyText: "qsp:copy-text",
   setTitleBarColors: "qsp:set-title-bar-colors",
   getSaveLocation: "qsp:save-location",
