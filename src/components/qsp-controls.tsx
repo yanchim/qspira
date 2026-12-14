@@ -8,7 +8,6 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
-import { useQspShortcuts } from "@/hooks/use-qsp-shortcuts";
 import type { QspListItem } from "@/lib/qsp-engine/contracts";
 import type { QspPalette } from "@/lib/qsp-palette";
 import { plainText } from "@/lib/qsp-text";
@@ -84,11 +83,6 @@ export function QspChoices({
   submitInput: () => void;
   updateInput: (text: string) => void;
 }) {
-  const choose = useQspShortcuts(
-    actions,
-    showChoices && actions.length > 0 && canChooseAction,
-    chooseAction,
-  );
   return (
     <>
       {showChoices && (
@@ -110,7 +104,7 @@ export function QspChoices({
                       index < 9 ? String(index + 1) : index === 9 ? "0" : undefined
                     }
                     disabled={!canChooseAction}
-                    onClick={() => choose(index)}
+                    onClick={() => chooseAction(index)}
                   >
                     <Kbd className="shrink-0 tabular-nums">{index + 1}</Kbd>
                     <QspListLabel

@@ -31,7 +31,7 @@ export function renderQspStatusMeters(
               <span className={side} style={{ fontSize, color }}>
                 {label}
               </span>
-              <div className="min-w-0 overflow-x-auto">
+              <div data-qsp-scroll-x="" className="min-w-0 overflow-x-auto">
                 {Array.from(meter.original.childNodes, renderOriginal)}
               </div>
             </div>

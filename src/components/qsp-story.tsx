@@ -30,6 +30,7 @@ export function QspStory({
 }) {
   return (
     <section
+      data-workspace-panel="story"
       className="flex min-h-[45dvh] min-w-0 flex-1 flex-col bg-contain bg-center bg-no-repeat lg:min-h-0"
       style={backgroundSrc ? { backgroundImage: `url("${backgroundSrc}")` } : undefined}
       aria-label={workspacePanels.story}

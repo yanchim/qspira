@@ -15,7 +15,7 @@ dialog.showOpenDialog = async () => ({
   filePaths: [join(import.meta.dirname, "fixtures/display.qsp")],
 });
 
-async function verifyDisplay() {
+function displayHelpers() {
   const find = (label) => document.querySelector(`[aria-label="${label}"]`);
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   async function check(condition, message) {
@@ -25,8 +25,18 @@ async function verifyDisplay() {
       await frame();
     }
   }
+  const press = (key, shiftKey = false) =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }),
+    );
+  return { find, frame, check, press };
+}
+
+async function verifyDisplay({ find, frame, check, press }) {
   await check(() => find("Open Game"), "Toolbar did not mount");
-  find("Open Game").click();
+  await frame();
+  if (!press("s") || !press("r")) throw Error("Save and Load must wait for a game");
+  press("o");
   await check(
     () =>
       find("Main")?.querySelector("b") &&
@@ -117,6 +127,41 @@ async function verifyDisplay() {
     }
   }
   stats.style.removeProperty("width");
+  await frame();
+  const switchPanel = (key, label) => {
+    press(key, true);
+    const viewport = find(label);
+    if (document.activeElement !== viewport) throw Error("Expected focus on " + label);
+    const ring = getComputedStyle(viewport.parentElement, "::after");
+    if (
+      ring.borderRadius !== style(find("Player workspace")).borderRadius ||
+      ring.pointerEvents !== "none" ||
+      (viewport.matches(":focus-visible") && !parseFloat(ring.borderTopWidth))
+    )
+      throw Error("Expected a rounded, non-interactive focus border on " + label);
+  };
+  switchPanel("J", "Action list");
+  switchPanel("L", "Stats content");
+  switchPanel("K", "Main content");
+  switchPanel("L", "Object list");
+  const objects = find("Object list");
+  const focusRing = () => getComputedStyle(objects.parentElement, "::after");
+  await check(() => focusRing().opacity === "0", "Panel focus border did not fade");
+  if (document.activeElement !== objects) throw Error("Fading the border moved focus");
+  // Window deactivation fires focusout without moving focus to another element.
+  objects.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  objects.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  if (focusRing().opacity !== "0")
+    throw Error("Restoring the window brought back the focus border");
+  switchPanel("H", "Main content");
+  table.style.minWidth = "1500px";
+  press("l");
+  await check(() => frameBox.scrollLeft === 64, "Expected horizontal scrolling inside the table");
+  press("h");
+  await check(() => frameBox.scrollLeft === 0, "Expected to return to the left edge");
+  table.style.removeProperty("min-width");
+  await frame();
+  await frame();
   actions[0].click();
   await check(() => main.textContent.includes("<b>Story</b>"), "USEHTML was not disabled");
   actions[0].click();
@@ -137,9 +182,87 @@ async function verifyDisplay() {
   );
   await frame();
   if (panels.some((panel) => panel.scrollTop)) throw Error("DISABLESCROLL was ignored");
+  panels[0].focus();
+  press("j");
+  await check(() => panels[0].scrollTop === 64, "Expected Main to scroll down");
+  if (panels[1].scrollTop) throw Error("Expected only Main to scroll");
+  press("k");
+  await check(() => !panels[0].scrollTop, "Expected Main to return to the top");
+  const half = Math.round(panels[0].clientHeight / 2);
+  press("d");
+  await check(() => panels[0].scrollTop === half, "Expected half a page down");
+  press("u");
+  await check(() => !panels[0].scrollTop, "Expected half a page up");
+  press("G", true);
+  await check(
+    () => panels[0].scrollHeight - panels[0].clientHeight - panels[0].scrollTop < 1,
+    "Expected G to scroll to the bottom",
+  );
+  await frame();
+  press("g");
+  press("g");
+  await check(() => !panels[0].scrollTop, "Expected gg to return to the top");
+  if (panels[1].scrollTop) throw Error("Paging also moved Stats");
   await changePalette(2);
   actions[3].click();
   await check(() => panels.every((panel) => panel.scrollTop > 0), "Appended text did not scroll");
+}
+
+async function verifySaveRestore({ find, check, press }) {
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const toggle = () => find("Action list").querySelector("button");
+  async function open(key, title) {
+    await check(() => !toggle().disabled, "Expected the player to be ready");
+    press(key);
+    await check(() => dialog()?.textContent.includes(title), "Expected " + title);
+    if (!press("o")) throw Error("Open intercepted a key inside the save manager");
+  }
+  await open("s", "Save game");
+  const save = () => dialog().querySelector('button[type="submit"]:enabled');
+  await check(save, "Save storage did not become available");
+  save().click();
+  await check(() => !dialog(), "The save manager did not close after saving");
+  toggle().click();
+  await check(
+    () => find("Main").textContent.includes("<b>Story</b>"),
+    "Expected a change after saving",
+  );
+
+  await open("r", "Load game");
+  const load = () =>
+    Array.from(find("Saves").querySelectorAll("button")).find(
+      (button) => button.textContent === "Load",
+    );
+  await check(load, "The new save was missing from the list");
+  load().click();
+  await check(() => !dialog(), "The save manager did not close after loading");
+  await check(
+    () =>
+      find("Main")?.querySelector("b")?.textContent === "Story" &&
+      find("Main").textContent.includes("More story"),
+    "Loading did not restore the saved story in HTML mode",
+  );
+}
+
+async function verifyStackedScrolling({ find, check, press }) {
+  const workspace = find("Player workspace");
+  await check(() => {
+    const main = find("Main content");
+    return (
+      main &&
+      workspace.scrollHeight > workspace.clientHeight &&
+      main.scrollHeight === main.clientHeight
+    );
+  }, "Expected the workspace to own the scroll range");
+  find("Main content").focus({ preventScroll: true });
+  workspace.scrollTop = 0;
+  press("j");
+  await check(() => workspace.scrollTop === 64, "Expected j to scroll the stacked workspace");
+  press("G", true);
+  await check(
+    () => workspace.scrollHeight - workspace.clientHeight - workspace.scrollTop < 1,
+    "Expected G to reach the end of the stacked workspace",
+  );
 }
 
 function fail(error) {
@@ -155,7 +278,11 @@ app.once("browser-window-created", (_event, win) => {
   contents.once("did-finish-load", async () => {
     try {
       await contents.insertCSS("* { transition: none !important; }");
-      await contents.executeJavaScript(`(${verifyDisplay})()`);
+      const run = (test) => contents.executeJavaScript(`(${test})((${displayHelpers})())`);
+      await run(verifyDisplay);
+      await run(verifySaveRestore);
+      win.setContentSize(880, 670);
+      await run(verifyStackedScrolling);
       console.log("Display test passed.");
       app.exit(0);
     } catch (error) {

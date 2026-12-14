@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { QspChoices, QspObjects } from "@/components/qsp-controls";
 import { QspMarkup } from "@/components/qsp-markup/qsp-markup";
+import { QspShortcuts } from "@/components/qsp-shortcuts";
 import { QspStats } from "@/components/qsp-stats";
 import { QspStory, QspStoryEmpty } from "@/components/qsp-story";
 import { QspWorkspaceLayout } from "@/components/qsp-workspace-layout";
@@ -59,6 +60,7 @@ export function QspWorkspace({ session, screen, commands, hiddenWindows }: Props
 
   return (
     <TooltipProvider>
+      <QspShortcuts screen={screen} commands={commands} showChoices={showChoices} />
       {phase === "idle" ? (
         <QspStory empty>
           <QspStoryEmpty title="No story open" description="Choose a .qsp file to start reading." />

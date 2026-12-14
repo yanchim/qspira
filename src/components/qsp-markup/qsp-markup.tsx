@@ -172,6 +172,7 @@ export const QspMarkup = memo(function QspMarkup({
       return (
         <div
           key={key}
+          data-qsp-scroll-x=""
           className={cn(
             "my-4 max-w-full overflow-x-auto rounded-lg border border-border",
             props.style.width?.toString().endsWith("px") && "w-fit",

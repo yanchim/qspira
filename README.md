@@ -12,6 +12,20 @@ The web player supports the current and previous stable major versions of Chrome
 
 Use **Save** to store your progress and **Load** to restore it. Both dialogs show where your saves are stored. Choose **Export** to download a `.sav` file or **Import save** to add an existing file to your save list.
 
+## Keyboard navigation
+
+Start in **Main** or click a panel to select it. Shortcuts pause while you type in a text field.
+
+| Keys                      | Action                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `h` `j` `k` `l`           | Scroll left, down, up or right in the current panel.                           |
+| `d` / `u`                 | Scroll down or up by half the current panel's height.                          |
+| `gg` / `Shift` + `g`      | Jump to the top or bottom of the panel.                                        |
+| `Shift` + `h` `j` `k` `l` | Move to the panel in that direction.                                           |
+| `o` / `s` / `r`           | Open a game, open the Save dialog or open the Load dialog to restore progress. |
+
+Desktop shortcuts for Open (`Ctrl+O`), Save (`Ctrl+S`) and Load (`Ctrl+L`) are also available. On macOS, use `⌘` in place of `Ctrl`.
+
 ## Desktop updates
 
 The desktop app checks GitHub for a new stable release at startup and every 24 hours while running. Choose **View release** to open the download page. You decide when to download and install the update.

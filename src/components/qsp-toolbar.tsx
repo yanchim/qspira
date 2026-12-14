@@ -36,6 +36,7 @@ export function QspToolbar({
   const { busy, fileName, engineVersion, manualSaveDisabled, gameReady } = session;
   return (
     <header
+      data-qsp-toolbar=""
       aria-label="Player toolbar"
       className={cn(
         "shrink-0 border-b border-border",
@@ -70,10 +71,11 @@ export function QspToolbar({
             variant="outline"
             size="sm"
             aria-haspopup="dialog"
+            aria-keyshortcuts={native ? "S Control+S Meta+S" : "S"}
             title={
               manualSaveDisabled
                 ? "Manual saving is disabled by the game."
-                : "Save current progress"
+                : "Save current progress (S)"
             }
             disabled={!gameReady || busy || manualSaveDisabled}
             onClick={() => openSaveManager("save")}
@@ -84,7 +86,8 @@ export function QspToolbar({
             variant="outline"
             size="sm"
             aria-haspopup="dialog"
-            title="Load saved progress"
+            aria-keyshortcuts={native ? "R Control+L Meta+L" : "R"}
+            title="Load saved progress (R)"
             disabled={!gameReady || busy}
             onClick={() => openSaveManager("load")}
           >

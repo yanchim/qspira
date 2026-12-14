@@ -34,7 +34,16 @@ export function QspScrollArea({
   }, [description, newDescription, disableScroll]);
 
   return (
-    <ScrollArea.Root data-slot="scroll-area" className={cn("relative", className)} {...props}>
+    <ScrollArea.Root
+      data-slot="scroll-area"
+      className={cn(
+        // Keep the focus border aligned with the workspace card without clipping scroll content.
+        "relative after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:border-ring has-[>:focus-visible]:after:border-2",
+        "after:transition-none after:delay-500 after:duration-300 after:fade-out-0 after:fill-mode-forwards has-[>[data-transient-focus]]:after:animate-out motion-reduce:after:duration-0",
+        className,
+      )}
+      {...props}
+    >
       <ScrollArea.Viewport
         ref={viewport}
         data-slot="scroll-area-viewport"
@@ -42,10 +51,17 @@ export function QspScrollArea({
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="group"
         aria-label={label}
-        className={cn(
-          "size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1",
-          viewportClassName,
-        )}
+        onFocus={({ target, currentTarget }) => {
+          // A click can start matching :focus-visible on the next keystroke. Keep Tab focus distinct.
+          if (target === currentTarget && !currentTarget.matches(":focus-visible"))
+            currentTarget.dataset.transientFocus = "";
+        }}
+        onBlur={({ target, currentTarget }) => {
+          // Switching windows blurs the viewport but leaves it as the active element.
+          if (target === currentTarget && document.activeElement !== currentTarget)
+            delete currentTarget.dataset.transientFocus;
+        }}
+        className={cn("size-full rounded-[inherit] outline-none", viewportClassName)}
       >
         {children}
       </ScrollArea.Viewport>

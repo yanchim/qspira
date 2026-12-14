@@ -24,7 +24,8 @@ export function QspFileControls({
         <Button
           size="sm"
           aria-label="Open Game"
-          title="Open Game"
+          aria-keyshortcuts="O Control+O Meta+O"
+          title="Open Game (O)"
           onClick={() => void pickNativeQspFile()}
         >
           <FolderOpen aria-hidden="true" data-icon="inline-start" /> Open
@@ -35,7 +36,7 @@ export function QspFileControls({
             buttonVariants({ size: "sm" }),
             "relative cursor-pointer overflow-hidden has-focus-visible:border-ring has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50",
           )}
-          title="Open Game"
+          title="Open Game (O)"
         >
           <FolderOpen aria-hidden="true" data-icon="inline-start" />
           Open
@@ -44,6 +45,7 @@ export function QspFileControls({
             type="file"
             accept=".qsp"
             aria-label="Open Game"
+            aria-keyshortcuts="O"
             onChange={(event) => {
               const input = event.currentTarget;
               const file = input.files?.[0];
