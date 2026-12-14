@@ -16,15 +16,20 @@ Use **Save** to store your progress and **Load** to restore it. Both dialogs sho
 
 Start in **Main** or click a panel to select it. Shortcuts pause while you type in a text field.
 
-| Keys                      | Action                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `h` `j` `k` `l`           | Scroll left, down, up or right in the current panel.                           |
-| `d` / `u`                 | Scroll down or up by half the current panel's height.                          |
-| `gg` / `Shift` + `g`      | Jump to the top or bottom of the panel.                                        |
-| `Shift` + `h` `j` `k` `l` | Move to the panel in that direction.                                           |
-| `o` / `s` / `r`           | Open a game, open the Save dialog or open the Load dialog to restore progress. |
+| Keys                      | Action                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| `h` `j` `k` `l`           | Scroll left, down, up or right in the current panel.                                        |
+| `d` / `u`                 | Scroll down or up by half the current panel's height.                                       |
+| `gg` / `Shift` + `g`      | Jump to the top or bottom of the panel.                                                     |
+| `Shift` + `h` `j` `k` `l` | Move to the panel in that direction.                                                        |
+| `f`                       | Show hints for visible links and controls in the current panel. Type a hint to activate it. |
+| `Shift` + `f`             | Show hints across Main, Stats and Objects.                                                  |
+| `Backspace` / `Esc`       | Remove the last hint letter or exit hint mode.                                              |
+| `o` / `s` / `r`           | Open a game, open the Save dialog or open the Load dialog to restore progress.              |
 
-Desktop shortcuts for Open (`Ctrl+O`), Save (`Ctrl+S`) and Load (`Ctrl+L`) are also available. On macOS, use `⌘` in place of `Ctrl`.
+While hints are visible, single-key shortcuts and numbered actions pause. Mistyped keys leave the letters you've already entered in place. Press `Esc` to exit hint mode.
+
+Desktop shortcuts for Open (`Ctrl+O`), Save (`Ctrl+S`) and Load (`Ctrl+L`) also work in hint mode. On macOS, use `⌘` in place of `Ctrl`.
 
 ## Desktop updates
 

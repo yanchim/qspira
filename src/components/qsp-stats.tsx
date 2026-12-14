@@ -18,6 +18,7 @@ export function QspStats({ disableScroll, ...props }: Props & { disableScroll?: 
     <QspScrollArea
       className="min-h-0 lg:flex-1"
       description={props.html}
+      data-qsp-hints=""
       disableScroll={disableScroll}
       label={`${workspacePanels.info} content`}
       viewportClassName="h-auto max-h-[35dvh] [overflow-anchor:none] lg:h-full lg:max-h-none"

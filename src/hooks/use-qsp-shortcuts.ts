@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { shortcutCommand, shortcutBlocked } from "@/lib/qsp-keyboard";
+import { activateHint, collectLinkHints, type LinkHint } from "@/lib/qsp-link-hints";
 import { panelId, panelNavigation } from "@/lib/qsp-panel-navigation";
 import { createPanelScroller } from "@/lib/qsp-panel-scroller";
 
+type HintSession = { hints: LinkHint[]; prefix: string };
 const sequenceDelay = 650;
 
 export function useQspShortcuts(
@@ -12,6 +14,7 @@ export function useQspShortcuts(
   onChoose: (index: number) => void,
   scene?: { main: string; stats: string; objects: readonly unknown[] },
 ) {
+  const [session, setSession] = useState<HintSession | null>(null);
   const lastPanel = useRef<string | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -20,11 +23,18 @@ export function useQspShortcuts(
     let firstG: number | undefined;
     let digits = "";
     let timer: number | undefined;
+    let active: HintSession | null = null;
+
+    function show(next: HintSession | null) {
+      active = next;
+      setSession(next);
+    }
     function clear() {
       if (digits) {
         window.clearTimeout(timer);
         digits = "";
       }
+      if (active) show(null);
     }
     function cancel() {
       firstG = undefined;
@@ -34,6 +44,32 @@ export function useQspShortcuts(
     function choose(number: number) {
       clear();
       if (!shortcutBlocked()) onChoose(number - 1);
+    }
+
+    function handleHint(event: KeyboardEvent, current: HintSession, letter: string | undefined) {
+      if (event.key === "Shift") return;
+      if (event.key === "Tab") return clear();
+
+      // Consume even unmatched keys before they reach a focused control or the toolbar.
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (event.key === "Escape") return clear();
+      if (event.key === "Backspace") {
+        if (!current.prefix) return clear();
+        show({ ...current, prefix: current.prefix.slice(0, -1) });
+        return;
+      }
+      if (!letter) return;
+      const prefix = current.prefix + letter;
+      const match = current.hints.find((hint) => hint.label.startsWith(prefix));
+      if (!match) return;
+      if (match.label !== prefix) {
+        show({ ...current, prefix });
+        return;
+      }
+      clear();
+      activateHint(match);
     }
 
     function handleDigit(event: KeyboardEvent, digit: string) {
@@ -49,7 +85,7 @@ export function useQspShortcuts(
     }
 
     function keydown(event: KeyboardEvent) {
-      const command = shortcutCommand(event);
+      const command = shortcutCommand(event, Boolean(active));
       const doubleG = firstG !== undefined && event.timeStamp - firstG < sequenceDelay;
       firstG = undefined;
       if (!command) return;
@@ -61,6 +97,10 @@ export function useQspShortcuts(
         return;
       }
       if (!enabled) return;
+      if (command.kind === "hint") {
+        if (active) handleHint(event, active, command.letter);
+        return;
+      }
       if (command.kind !== "scroll" && command.kind !== "page") {
         if (event.repeat) return;
         scroller.stop();
@@ -69,6 +109,13 @@ export function useQspShortcuts(
 
       clear();
       const panel = panelNavigation(panelId(document.activeElement) ?? lastPanel.current);
+      if (command.kind === "hints") {
+        const hints = collectLinkHints(command.all ? document : panel?.root);
+        if (!hints.length) return;
+        event.preventDefault();
+        show({ hints, prefix: "" });
+        return;
+      }
       if (!panel) return;
       event.preventDefault();
       switch (command.kind) {
@@ -106,4 +153,6 @@ export function useQspShortcuts(
       cancel();
     };
   }, [actions, enabled, onChoose, scene?.main, scene?.stats, scene?.objects]);
+
+  return session;
 }

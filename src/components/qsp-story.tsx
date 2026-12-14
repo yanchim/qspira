@@ -37,6 +37,7 @@ export function QspStory({
     >
       <QspScrollArea
         description={description}
+        data-qsp-hints=""
         newDescription={newDescription}
         disableScroll={disableScroll}
         className="flex min-h-0 flex-auto flex-col lg:flex-1"

@@ -128,6 +128,7 @@ async function verifyDisplay({ find, frame, check, press }) {
   }
   stats.style.removeProperty("width");
   await frame();
+  const hints = () => document.querySelectorAll("[data-qsp-link-hints] kbd");
   const switchPanel = (key, label) => {
     press(key, true);
     const viewport = find(label);
@@ -140,6 +141,14 @@ async function verifyDisplay({ find, frame, check, press }) {
     )
       throw Error("Expected a rounded, non-interactive focus border on " + label);
   };
+  press("F", true);
+  await check(() => hints().length === 3, "Expected two links and one object");
+  for (const key of hints()) {
+    if (key.scrollWidth > key.clientWidth || key.scrollHeight > key.clientHeight)
+      throw Error("Keyboard hint content was clipped");
+  }
+  press("Escape");
+  await check(() => !hints().length, "Escape did not dismiss link hints");
   switchPanel("J", "Action list");
   switchPanel("L", "Stats content");
   switchPanel("K", "Main content");
@@ -153,7 +162,14 @@ async function verifyDisplay({ find, frame, check, press }) {
   objects.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   if (focusRing().opacity !== "0")
     throw Error("Restoring the window brought back the focus border");
+  press("f");
+  await check(() => hints().length === 1, "Expected only the object hint");
+  const objectText = objects.querySelector("button > span").getBoundingClientRect();
+  if (hints()[0].getBoundingClientRect().left < objectText.right)
+    throw Error("The keyboard hint covered the object name");
+  if (press("s")) throw Error("Save was not handled by hint mode");
   switchPanel("H", "Main content");
+  await check(() => !hints().length, "Changing panels did not dismiss link hints");
   table.style.minWidth = "1500px";
   press("l");
   await check(() => frameBox.scrollLeft === 64, "Expected horizontal scrolling inside the table");
@@ -162,6 +178,25 @@ async function verifyDisplay({ find, frame, check, press }) {
   table.style.removeProperty("min-width");
   await frame();
   await frame();
+  press("f");
+  await check(() => hints().length === 2, "Expected only the two story links");
+  for (const key of ["o", "r", "1", "j", "g", "Enter", " "]) {
+    if (press(key)) throw Error("Hint mode did not consume " + key);
+  }
+  await frame();
+  if (hints().length !== 2 || document.querySelector('[role="dialog"]'))
+    throw Error("An unmatched key interrupted link selection");
+  const target = link().getBoundingClientRect();
+  const hint = Array.from(hints()).find((element) => {
+    const box = element.getBoundingClientRect();
+    return Math.abs(box.left - target.left) < 20 && Math.abs(box.top - target.top) < 20;
+  });
+  if (!hint) throw Error("Missing hint for Continue");
+  press(hint.textContent.toLowerCase());
+  await check(
+    () => !hints().length && main.textContent.includes("123") && !actions[0].disabled,
+    "The hint did not execute the original QSP link",
+  );
   actions[0].click();
   await check(() => main.textContent.includes("<b>Story</b>"), "USEHTML was not disabled");
   actions[0].click();

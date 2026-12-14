@@ -4,7 +4,58 @@ import { test } from "node:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+import { activateHint, collectLinkHints, hintLabels } from "../src/lib/qsp-link-hints.ts";
 import { vite, window } from "./helpers/player-environment.ts";
+
+test("hint labels stay unambiguous when links need multiple letters", () => {
+  for (const count of [0, 1, 15, 16, 225, 226, 500]) {
+    const labels = hintLabels(count);
+    const all = new Set(labels);
+    assert.equal(all.size, count);
+    assert.equal(labels.length, count);
+    for (const label of labels) {
+      assert.match(label, /^[A-Z]+$/);
+      for (let i = 1; i < label.length; i++) assert.ok(!all.has(label.slice(0, i)));
+    }
+  }
+});
+
+test("hints skip covered or clipped controls and recheck the target before clicking", (t) => {
+  const panel = document.createElement("div");
+  panel.dataset.qspHints = "";
+  panel.innerHTML = `<button><img></button><button disabled></button><button aria-current="page"></button>
+    <a href="#covered">Covered</a><button>Outside</button><button role="switch"></button>`;
+  document.body.append(panel);
+  t.after(() => panel.remove());
+  const targets = Array.from(panel.children);
+  const rect = (y: number) => new window.DOMRect(0, y, 100, 20);
+  t.mock.method(panel, "getBoundingClientRect", () => new window.DOMRect(0, 0, 300, 180));
+  for (const [i, target] of targets.entries()) {
+    t.mock.method(target, "checkVisibility", () => true);
+    t.mock.method(target, "getClientRects", () => [rect(i === 4 ? 175 : i * 30)]);
+  }
+  let covered = false;
+  t.mock.method(document, "elementFromPoint", (_x: number, y: number) => {
+    if (y === 10 && !covered) return targets[0].firstElementChild;
+    if (y > 170) return targets[4];
+    return y === 100 || covered ? panel : targets[(y - 10) / 30];
+  });
+  const hints = collectLinkHints();
+  assert.deepEqual(
+    hints.map((hint) => targets.indexOf(hint.target)),
+    [0, 5],
+  );
+  const click = t.mock.fn();
+  panel.addEventListener("click", click);
+  activateHint(hints[0]);
+  assert.equal(click.mock.callCount(), 1);
+  covered = true;
+  activateHint(hints[0]);
+  covered = false;
+  targets[5].remove();
+  activateHint(hints[1]);
+  assert.equal(click.mock.callCount(), 1);
+});
 
 function press(key: string, code: string, options = {}) {
   const event = new window.KeyboardEvent("keydown", { key, code, cancelable: true, ...options });
@@ -234,4 +285,99 @@ test("panel scrolling eases each step and never queues a long tail on key repeat
   scroller.scroll(area, "K", false);
   scroller.stop();
   assert.equal(frame, undefined);
+});
+
+test("link hints work without Actions and cancel on scene changes or scrolling", async (t) => {
+  const { QspShortcuts } = await vite.ssrLoadModule("/src/components/qsp-shortcuts.tsx");
+  const panel = document.createElement("div");
+  panel.dataset.qspHints = "";
+  panel.innerHTML = "<button>Link</button>".repeat(20);
+  document.body.append(panel);
+  t.after(() => panel.remove());
+  t.mock.method(panel, "getBoundingClientRect", () => new window.DOMRect(0, 0, 500, 500));
+  const targets = Array.from(panel.children);
+  for (const [index, target] of targets.entries()) {
+    t.mock.method(target, "checkVisibility", () => true);
+    t.mock.method(target, "getClientRects", () => [new window.DOMRect(32, index * 24, 50, 20)]);
+  }
+  t.mock.method(document, "elementFromPoint", (_x: number, y: number) => targets[(y - 10) / 24]);
+  const click = t.mock.fn();
+  targets[19].addEventListener("click", click);
+  const root = createRoot(document.createElement("div"));
+  const screen = { actions: [], objects: [], main: "First", stats: "" };
+  const commands = { canChooseAction: true, chooseAction: t.mock.fn() };
+  const render = () =>
+    root.render(createElement(QspShortcuts, { screen, commands, showChoices: false }));
+  const hints = () => document.querySelectorAll("[data-qsp-link-hints] kbd");
+  try {
+    await act(render);
+    const input = document.createElement("input");
+    panel.append(input);
+    input.focus();
+    assert.equal(press("f", "KeyF"), false);
+    input.remove();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    panel.append(menu);
+    t.mock.method(menu, "getClientRects", () => [new window.DOMRect(0, 0, 50, 50)]);
+    assert.equal(press("f", "KeyF"), false);
+    menu.remove();
+    for (const options of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { isComposing: true },
+      { repeat: true },
+    ])
+      assert.equal(press("f", "KeyF", options), false);
+    await act(() => {
+      assert.ok(press("а", "KeyF"));
+    });
+    assert.equal(hints().length, 20);
+    const label = hints()[19].textContent!;
+    assert.equal(label.length, 2);
+    const type = (letter: string) =>
+      act(() => {
+        press(letter.toLowerCase(), "Key" + letter);
+      });
+    await type(label[0]);
+    assert.ok(hints().length > 0 && hints().length < 20);
+    const remaining = () => Array.from(hints(), (hint) => hint.textContent);
+    const before = remaining();
+    await act(() => {
+      assert.ok(press("o", "KeyO"));
+      assert.ok(press("r", "KeyR"));
+      assert.ok(press("1", "Digit1"));
+      assert.ok(press(label[1].toLowerCase(), "Key" + label[1], { repeat: true }));
+    });
+    assert.deepEqual(remaining(), before);
+    assert.equal(click.mock.callCount(), 0);
+    await act(() => {
+      press("Backspace", "Backspace");
+    });
+    assert.equal(hints().length, 20);
+    for (const letter of label) await type(letter);
+    assert.equal(click.mock.callCount(), 1);
+    assert.equal(hints().length, 0);
+    for (const options of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      await type("F");
+      await act(() => {
+        assert.equal(press("l", "KeyL", options), false);
+      });
+      assert.equal(hints().length, 0);
+    }
+    await type("F");
+    assert.equal(hints().length, 20);
+    await act(() => {
+      panel.dispatchEvent(new window.Event("scroll"));
+    });
+    assert.equal(hints().length, 0);
+    await type("F");
+    assert.equal(hints().length, 20);
+    screen.main = "Second";
+    await act(render);
+    assert.equal(hints().length, 0);
+  } finally {
+    await act(() => root.unmount());
+  }
+  assert.equal(press("f", "KeyF"), false);
 });

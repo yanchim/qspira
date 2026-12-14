@@ -34,6 +34,7 @@ export function QspObjects({
     <QspScrollArea
       className="min-h-0 lg:flex-1"
       label="Object list"
+      data-qsp-hints=""
       viewportClassName="h-auto max-h-[35dvh] lg:h-full lg:max-h-none"
     >
       <div className="flex flex-col gap-1 px-2 pt-2 pb-3">
