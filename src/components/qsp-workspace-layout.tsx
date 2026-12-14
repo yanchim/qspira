@@ -14,14 +14,9 @@ import { QspWorkspacePanel, QspWorkspacePanelTitle } from "@/components/qsp-work
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ResizableHandle } from "@/components/ui/resizable";
-import {
-  keepHiddenWorkspacePanels,
-  projectWorkspaceModel,
-  readWorkspaceModel,
-  saveWorkspaceModel,
-  type WorkspacePane,
-} from "@/lib/qsp-workspace-model";
-import { workspacePanels } from "@/lib/qsp-workspace-preferences";
+import { workspacePanels, type WorkspacePane } from "@/lib/qsp-workspace-model";
+import { readWorkspaceModel, saveWorkspaceModel } from "@/lib/qsp-workspace-preferences";
+import { keepHiddenWorkspacePanels, projectWorkspaceModel } from "@/lib/qsp-workspace-visibility";
 
 const desktopQuery = "(min-width: 1024px)";
 const classNames: WorkspaceClassNames<WorkspacePane> = {
@@ -63,8 +58,7 @@ export function QspWorkspaceLayout({
 }) {
   const isDesktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
   const workspace = useWorkspaceRef<WorkspacePane>();
-  const [initialModel] = useState(readWorkspaceModel);
-  const layout = useRef(initialModel);
+  const [layout, setLayout] = useState(readWorkspaceModel);
   const [infoOpen, setInfoOpen] = useState(true);
   const [showStory, showInfo, showObjects, showChoices] = [
     Boolean(story),
@@ -72,13 +66,17 @@ export function QspWorkspaceLayout({
     Boolean(objects),
     Boolean(choices),
   ];
-  const visible = useMemo(
-    () => ({ story: showStory, info: showInfo, objects: showObjects, choices: showChoices }),
-    [showStory, showInfo, showObjects, showChoices],
+  const view = useMemo(
+    () => ({
+      visible: { story: showStory, info: showInfo, objects: showObjects, choices: showChoices },
+      inputOnly,
+    }),
+    [showStory, showInfo, showObjects, showChoices, inputOnly],
   );
-  const initialProjection = useMemo(
-    () => projectWorkspaceModel(initialModel, visible, inputOnly),
-    [initialModel, visible, inputOnly],
+  const appliedView = useRef(view);
+  const projection = useMemo(
+    () => (isDesktop ? projectWorkspaceModel(layout, view.visible, view.inputOnly) : null),
+    [isDesktop, layout, view],
   );
   const content = { info, objects, choices };
   const titles = {
@@ -87,12 +85,13 @@ export function QspWorkspaceLayout({
   };
 
   useLayoutEffect(() => {
-    if (!isDesktop || !workspace.current) return;
-    const model = projectWorkspaceModel(layout.current, visible, inputOnly);
-    if (model) workspace.current.setModel(model);
-  }, [isDesktop, visible, inputOnly, workspace]);
+    // Workspace owns user edits. Only external visibility changes need setModel.
+    if (appliedView.current === view) return;
+    appliedView.current = view;
+    if (projection) workspace.current?.setModel(projection);
+  }, [view, projection, workspace]);
 
-  if (!initialProjection) {
+  if (!Object.values(view.visible).some(Boolean)) {
     return (
       <Empty className="min-h-48 lg:h-full">
         <EmptyHeader>
@@ -103,13 +102,13 @@ export function QspWorkspaceLayout({
     );
   }
 
-  if (!isDesktop) {
+  if (!projection) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {story}
         {(["choices", "info", "objects"] as const).map(
           (id) =>
-            visible[id] && (
+            view.visible[id] && (
               <QspWorkspacePanel
                 key={id}
                 id={id}
@@ -129,7 +128,7 @@ export function QspWorkspaceLayout({
       id="qsp-workspace"
       className="h-full min-h-0 min-w-0"
       workspaceRef={workspace}
-      defaultModel={initialProjection}
+      defaultModel={projection}
       tabsetMinWidth="158px"
       tabsetMinHeight="72px"
       classNames={classNames}
@@ -174,8 +173,9 @@ export function QspWorkspaceLayout({
       }
       onModelChanged={(model, meta) => {
         if (meta.isUserInteraction) {
-          layout.current = keepHiddenWorkspacePanels(model, layout.current, visible);
-          saveWorkspaceModel(layout.current);
+          const next = keepHiddenWorkspacePanels(model, layout, view.visible);
+          setLayout(next);
+          saveWorkspaceModel(next);
         }
       }}
     />

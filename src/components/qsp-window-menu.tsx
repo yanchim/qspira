@@ -13,7 +13,7 @@ import {
   workspacePanels,
   workspaceWindowIds,
   type WorkspaceWindowId,
-} from "@/lib/qsp-workspace-preferences";
+} from "@/lib/qsp-workspace-model";
 
 export function QspWindowMenu({
   hiddenWindows,

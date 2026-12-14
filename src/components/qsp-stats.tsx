@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
 import { parseQspMarkup } from "@/lib/qsp-markup";
 import type { ResourcePaths } from "@/lib/qsp-resources";
-import { workspacePanels } from "@/lib/qsp-workspace-preferences";
+import { workspacePanels } from "@/lib/qsp-workspace-model";
 
 type Props = Omit<ComponentProps<typeof QspMarkup>, "inlineImage" | "resourcePaths" | "status"> & {
   resourcePaths: ResourcePaths;

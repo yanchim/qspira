@@ -13,10 +13,10 @@ import { useSoundSettings } from "@/components/sound-settings-provider";
 import { Card } from "@/components/ui/card";
 import { useQspPlayer } from "@/hooks/use-qsp-player";
 import { useUpdateCheck } from "@/hooks/use-update-check";
+import type { WorkspaceWindowId } from "@/lib/qsp-workspace-model";
 import {
   readHiddenWorkspaceWindows,
   saveHiddenWorkspaceWindows,
-  type WorkspaceWindowId,
 } from "@/lib/qsp-workspace-preferences";
 
 function App() {

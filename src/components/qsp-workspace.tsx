@@ -9,7 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { useQspPlayer } from "@/hooks/use-qsp-player";
 import type { QspInlineImage } from "@/hooks/use-qsp-scene-view";
 import { QspPanel } from "@/lib/qsp-engine/contracts";
-import type { WorkspaceWindowId } from "@/lib/qsp-workspace-preferences";
+import type { WorkspaceWindowId } from "@/lib/qsp-workspace-model";
 
 type WorkspacePlayer = Pick<
   ReturnType<typeof useQspPlayer>,

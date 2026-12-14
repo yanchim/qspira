@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { WorkspacePanelId } from "@/lib/qsp-workspace-preferences";
+import type { WorkspacePanelId } from "@/lib/qsp-workspace-model";
 
 const panelIcons = {
   info: Info,

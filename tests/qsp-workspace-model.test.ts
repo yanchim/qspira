@@ -5,13 +5,15 @@ import type { WorkspaceModelInput, WorkspaceNodeInput } from "react-resizable-pa
 
 import {
   createWorkspaceModel,
-  keepHiddenWorkspacePanels,
-  projectWorkspaceModel,
-  readWorkspaceModel,
+  type PanelPositions,
   restoreWorkspaceModel,
   type WorkspacePane,
 } from "../src/lib/qsp-workspace-model.ts";
-import type { PanelPositions } from "../src/lib/qsp-workspace-preferences.ts";
+import { readWorkspaceModel, saveWorkspaceModel } from "../src/lib/qsp-workspace-preferences.ts";
+import {
+  keepHiddenWorkspacePanels,
+  projectWorkspaceModel,
+} from "../src/lib/qsp-workspace-visibility.ts";
 
 const allVisible = { story: true, info: true, objects: true, choices: true };
 const sizes = { left: 256, right: 288, top: 168, bottom: 192 };
@@ -290,4 +292,168 @@ test("a saved model restores current pane names and requires all four panes", ()
   const incomplete = projectWorkspaceModel(preset, { ...allVisible, info: false }, false);
   assert.equal(restoreWorkspaceModel(incomplete), null);
   assert.equal(restoreWorkspaceModel({ version: 1, root: { type: "split" } }), null);
+});
+
+test("resizing with Main hidden keeps Objects beside the whole center after reload", () => {
+  const previous = readWorkspaceModel();
+  const visible = { ...allVisible, story: false };
+  const resized = projectWorkspaceModel(previous, visible, false)!;
+  assert.equal(resized.root.type, "split");
+  assert.deepEqual(tabGroups(resized.root), [["choices"], ["info"], ["objects"]]);
+  const widths = [30, 45, 25];
+  resized.root.children.forEach((node, i) => (node.size = widths[i]));
+
+  const saved = keepHiddenWorkspacePanels(resized, previous, visible);
+  const restored = restoreWorkspaceModel(JSON.parse(JSON.stringify(saved)))!;
+  assert.equal(restored.root.type, "split");
+  assert.equal(restored.root.orientation, "horizontal");
+  const [center, objects] = restored.root.children;
+  assert.equal(center.type, "split");
+  assert.equal(center.size, 75);
+  assert.deepEqual(tabGroups(objects), [["objects"]]);
+  assert.equal(objects.size, 25);
+  const [main, bottom] = center.children;
+  assert.deepEqual(tabGroups(main), [["story"]]);
+  assert.equal(bottom.type, "split");
+  assert.equal(bottom.size, "192px");
+  assert.deepEqual(
+    bottom.children.map((node) => node.size),
+    [40, 60],
+  );
+  assert.deepEqual(projectWorkspaceModel(restored, visible, false)?.root, resized.root);
+});
+
+test("repeated visible resizes preserve the hidden panel's percentage", () => {
+  const { root } = readWorkspaceModel();
+  assert.equal(root.type, "split");
+  const [center, objects] = root.children;
+  assert.equal(center.type, "split");
+  const [main, bottom] = center.children;
+  assert.equal(bottom.type, "split");
+  const panels = [main, ...bottom.children, objects];
+  let previous: WorkspaceModelInput<WorkspacePane> = {
+    version: 1,
+    root: { ...root, children: panels.map((node, i) => ({ ...node, size: i ? 20 : 40 })) },
+  };
+  const visible = { ...allVisible, info: false };
+  for (const widths of [
+    [55, 30, 15],
+    [50, 20, 30],
+    [45, 30, 25],
+  ]) {
+    const resized = projectWorkspaceModel(previous, visible, false)!;
+    assert.equal(resized.root.type, "split");
+    resized.root.children.forEach((node, i) => (node.size = widths[i]));
+    previous = restoreWorkspaceModel(keepHiddenWorkspacePanels(resized, previous, visible))!;
+    assert.equal(previous.root.type, "split");
+    assert.deepEqual(
+      previous.root.children.map((node) => node.size),
+      [widths[0] * 0.8, widths[1] * 0.8, 20, widths[2] * 0.8],
+    );
+  }
+});
+
+test("the bottom row retains its own split when both Main and Objects are hidden", () => {
+  const previous = readWorkspaceModel();
+  const visible = { ...allVisible, story: false, objects: false };
+  const resized = projectWorkspaceModel(previous, visible, false)!;
+  assert.equal(resized.root.type, "split");
+  const widths = [35, 65];
+  resized.root.children.forEach((node, i) => (node.size = widths[i]));
+  const saved = keepHiddenWorkspacePanels(resized, previous, visible);
+  const restored = restoreWorkspaceModel(JSON.parse(JSON.stringify(saved)))!;
+  const row = projectWorkspaceModel(restored, visible, false)!;
+  assert.equal(row.root.type, "split");
+  assert.deepEqual(
+    row.root.children.map((node) => node.size),
+    widths,
+  );
+  assert.equal(restored.root.type, "split");
+  assert.deepEqual(tabGroups(restored.root.children[0]), [["story"], ["choices"], ["info"]]);
+  assert.deepEqual(tabGroups(restored.root.children[1]), [["objects"]]);
+});
+
+test("moving a tab beside Main keeps its visible share when old neighbors are hidden", () => {
+  const previous = readWorkspaceModel();
+  assert.equal(previous.root.type, "split");
+  const [center, objects] = previous.root.children;
+  assert.equal(center.type, "split");
+  assert.equal(objects.type, "tabset");
+  const [story, bottom] = center.children;
+  assert.equal(bottom.type, "split");
+  const [actions, stats] = bottom.children;
+  assert.equal(actions.type, "tabset");
+  assert.equal(stats.type, "tabset");
+  const model = {
+    ...previous,
+    root: {
+      ...previous.root,
+      children: [
+        { ...story, size: 60 },
+        { ...actions, size: 40, tabs: [...actions.tabs, ...stats.tabs, ...objects.tabs] },
+      ],
+    },
+  };
+  const visible = { ...allVisible, info: false, objects: false };
+  const moved = projectWorkspaceModel(model, visible, false)!;
+  assert.equal(moved.root.type, "split");
+  moved.root.children = [
+    { ...actions, id: "moved", size: 50 },
+    { ...story, size: 50 },
+  ];
+  const saved = keepHiddenWorkspacePanels(moved, model, visible);
+  const shown = projectWorkspaceModel(saved, visible, false)!;
+  assert.equal(shown.root.type, "split");
+  assert.deepEqual(tabGroups(shown.root), [["choices"], ["story"]]);
+  assert.deepEqual(
+    shown.root.children.map((node) => node.size),
+    [50, 50],
+  );
+  assert.deepEqual(tabGroups(saved.root), [["choices"], ["story"], ["info", "objects"]]);
+});
+
+test("old panel widths are migrated, and a saved workspace takes precedence", (t) => {
+  const preferences = new Map([
+    ["qspira-panel-widths", JSON.stringify({ controls: 314 })],
+    ["qspira-workspace-layout", "invalid JSON"],
+  ]);
+  const localStorage = {
+    getItem: (key: string) => preferences.get(key) ?? null,
+    setItem: (key: string, value: string) => preferences.set(key, value),
+  };
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  const migrated = readWorkspaceModel();
+  assert.equal(migrated.root.type, "split");
+  assert.equal(migrated.root.children[1].size, "314px");
+  const custom = createWorkspaceModel(controlsBelowPositions, sizes);
+  saveWorkspaceModel(custom);
+  assert.deepEqual(readWorkspaceModel(), restoreWorkspaceModel(custom));
+});
+
+test("flattened splits keep fixed widths without turning a row height into a width", () => {
+  const preset = readWorkspaceModel();
+  assert.equal(preset.root.type, "split");
+  const [center, objects] = preset.root.children;
+  assert.equal(center.type, "split");
+  const bottom = center.children[1];
+  assert.equal(bottom.type, "split");
+  bottom.children[1].size = "240px";
+  const visible = { ...allVisible, story: false };
+  const row = projectWorkspaceModel(preset, visible, false)!;
+  assert.equal(row.root.type, "split");
+  assert.deepEqual(
+    row.root.children.map((node) => node.size),
+    [undefined, "240px", objects.size],
+  );
+  const saved = keepHiddenWorkspacePanels(row, preset, visible);
+  assert.equal(saved.root.type, "split");
+  assert.equal(saved.root.children[0].size, undefined);
+  assert.deepEqual(projectWorkspaceModel(saved, visible, false)?.root, row.root);
+
+  const single = projectWorkspaceModel(saved, { ...visible, choices: false }, false)!;
+  assert.equal(single.root.type, "split");
+  assert.equal(single.root.children[0].size, undefined);
 });

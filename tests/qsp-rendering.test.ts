@@ -11,7 +11,7 @@ import { QspPanel } from "../src/lib/qsp-engine/contracts.ts";
 import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
 import { colorKey, readQspPalette } from "../src/lib/qsp-palette.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
-import type { WorkspaceWindowId } from "../src/lib/qsp-workspace-preferences.ts";
+import type { WorkspaceWindowId } from "../src/lib/qsp-workspace-model.ts";
 import { vite, window } from "./helpers/player-environment.ts";
 
 const { QspWorkspace } = await vite.ssrLoadModule("/src/components/qsp-workspace.tsx");

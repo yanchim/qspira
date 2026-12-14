@@ -11,7 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { workspacePanels } from "@/lib/qsp-workspace-preferences";
+import { workspacePanels } from "@/lib/qsp-workspace-model";
 
 export function QspStory({
   children,
