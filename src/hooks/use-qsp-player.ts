@@ -1,170 +1,60 @@
-import { useEffect, useLayoutEffect, useState } from "react";
-
 import { useQspCommands } from "@/hooks/use-qsp-commands";
+import { useQspEnginePreference } from "@/hooks/use-qsp-engine-preference";
 import { useQspGameSelection } from "@/hooks/use-qsp-game-selection";
 import { useQspPrompts } from "@/hooks/use-qsp-prompts";
 import { useQspScreen } from "@/hooks/use-qsp-screen";
+import { useQspSession } from "@/hooks/use-qsp-session";
 import { desktop } from "@/lib/desktop";
 import { notify } from "@/lib/notifications";
 import { qspCompatibility } from "@/lib/qsp-compatibility";
-import type { QspModPicker } from "@/lib/qsp-dialog";
-import type { EnginePreference } from "@/lib/qsp-engine/contracts";
-import { readResource } from "@/lib/qsp-game-files";
-import { QspPlayerRuntime, type QspGameSource } from "@/lib/qsp-player-runtime";
-import type { ResourceFolder } from "@/lib/qsp-resources";
-import type { QspSaveSession } from "@/lib/qsp-save-session";
-
-function storedEngine(): EnginePreference {
-  try {
-    const value = localStorage.getItem("qspira-engine");
-    if (value === "legacy" || value === "modern") return value;
-  } catch {
-    /* Use automatic selection without storage. */
-  }
-  return "auto";
-}
+import { qspModPicker } from "@/lib/qsp-mod-picker";
+import type { QspGameSource } from "@/lib/qsp-player-runtime";
 
 export function useQspPlayer(gameAudioMuted: boolean) {
-  const [runtime] = useState(
-    () => new QspPlayerRuntime((file) => readResource(desktop, file), desktop?.findResource),
-  );
-  const [enginePreference, setEnginePreferenceState] = useState<EnginePreference>(storedEngine);
-  const [engineVersion, setEngineVersion] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [saveSession, setSaveSession] = useState<QspSaveSession | null>(null);
+  const engine = useQspEnginePreference();
   const {
-    dialog,
-    showDialog,
-    resolveDialog,
-    saveManagers,
-    openSaveManager,
-    closeSaveManager,
-    clearSaveManagers,
-    clearPrompts,
-  } = useQspPrompts();
-  const [fileName, setFileName] = useState("");
-  const [manualSaveDisabled, setManualSaveDisabled] = useState(false);
-  const [resourcePaths, setResourcePaths] = useState(() => runtime.resources.paths);
-  const compatibility = qspCompatibility(fileName, resourcePaths);
+    runtime,
+    state: session,
+    resourcePaths,
+    lifecycle,
+    replaceResources,
+  } = useQspSession(gameAudioMuted);
+  const compatibility = qspCompatibility(session.fileName, resourcePaths);
   const {
     state: screen,
     events: screenEvents,
     reset: resetScreen,
   } = useQspScreen(runtime, compatibility);
-  const commands = useQspCommands(runtime, compatibility);
-  const [phase, setPhase] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const gameReady = phase === "ready";
+  const {
+    controls,
+    events: commandEvents,
+    reset: resetCommands,
+  } = useQspCommands(runtime, compatibility);
+  const prompts = useQspPrompts();
   const selection = useQspGameSelection({
-    canFindGame: phase === "idle" || phase === "error",
+    canFindGame: session.phase === "idle" || session.phase === "error",
     open: openGame,
     replaceResources,
     getSaveSession: () => runtime.world?.saves,
   });
-  useLayoutEffect(() => runtime.setMuted(gameAudioMuted), [runtime, gameAudioMuted]);
-  useEffect(() => () => runtime.dispose(), [runtime]);
-
-  function setEnginePreference(value: EnginePreference) {
-    setEnginePreferenceState(value);
-    try {
-      localStorage.setItem("qspira-engine", value);
-    } catch {
-      /* Keep the current selection. */
-    }
-  }
-
-  function currentModPicker(): QspModPicker | undefined {
-    if (dialog?.kind !== "input") return;
-    const directory = compatibility.modDirectory?.(dialog.text);
-    if (!directory) return;
-
-    const resources = runtime.resources;
-    const root = resources.desktopRoot;
-    const select = desktop?.pickQspLibrary;
-    if (select && root) {
-      const key = resources.key(directory);
-      return { browse: () => select(root, key) };
-    }
-    return {
-      directory,
-      names: resources
-        .fileNamesIn(directory)
-        .filter((name) => /.+\.qsp$/i.test(name))
-        .toSorted(),
-    };
-  }
-
-  function replaceResources(folder: ResourceFolder) {
-    runtime.replaceResources(folder);
-    setResourcePaths(runtime.resources.paths);
-  }
-
-  function resetWorldView() {
-    commands.reset();
-    setManualSaveDisabled(false);
-    resetScreen();
-  }
-
-  function clearSession() {
-    clearPrompts();
-    setResourcePaths(runtime.resources.paths);
-    setSaveSession(null);
-    setBusy(false);
-  }
+  const { dialog, resolveDialog, saveManagers, openSaveManager, closeSaveManager } = prompts;
+  const blocked = Boolean(dialog || saveManagers.length || selection.pendingSelection);
 
   function openGame(game: QspGameSource) {
-    return runtime.open(game, enginePreference, {
+    return runtime.open(game, engine.preference, {
+      ...lifecycle({
+        resetView() {
+          resetCommands();
+          resetScreen();
+        },
+        clearPrompts: prompts.clearPrompts,
+        clearSaveManagers: prompts.clearSaveManagers,
+      }),
       ...screenEvents,
-      resourcesChanged: setResourcePaths,
-      notify,
+      ...commandEvents,
+      dialog: prompts.showDialog,
       showManager: openSaveManager,
-      opening(name, replacing) {
-        if (!replacing) {
-          setPhase("loading");
-          setFileName(name);
-        }
-      },
-      installed(world, version) {
-        setBusy(false);
-        setPhase("loading");
-        clearPrompts();
-        resetWorldView();
-        setResourcePaths(world.resources.paths);
-        setFileName(world.name);
-        setSaveSession(world.saves ?? null);
-        setEngineVersion(version);
-      },
-      opened(world) {
-        resetWorldView();
-        setResourcePaths(world.resources.paths);
-        setFileName(world.name);
-        clearSaveManagers();
-        setSaveSession(world.saves ?? null);
-      },
-      ready() {
-        setPhase("ready");
-      },
-      failed(name, error, retained) {
-        if (!retained) {
-          clearSession();
-          setFileName(name);
-          setEngineVersion("");
-          setPhase("error");
-        }
-        notify("error", `Could not open ${name}`, String(error));
-      },
-      stopped(error) {
-        clearSession();
-        setPhase("error");
-        const detail = `${error.message}. Reopen the game and load a save.`;
-        console.error("QSP engine stopped", error);
-        notify("error", "Game engine stopped", detail);
-      },
-      busy(value, disabled) {
-        setBusy(value);
-        if (disabled !== undefined) setManualSaveDisabled(disabled);
-      },
-      ...commands.events,
-      dialog: showDialog,
+      notify,
     });
   }
 
@@ -173,34 +63,34 @@ export function useQspPlayer(gameAudioMuted: boolean) {
     const saves = world?.saves;
     if (!api || dialog?.kind !== "message" || !resolveDialog(dialog.id)) return;
     await api.whenIdle();
-    if (runtime.api === api && runtime.world?.saves === saves) commands.controls.execute(code);
+    if (runtime.api === api && runtime.world?.saves === saves) controls.execute(code);
   }
 
   return {
-    ...selection,
-    enginePreference,
-    setEnginePreference,
-    busy,
-    compatibility,
-    fileName,
-    engineVersion,
-    ...screen,
-    manualSaveDisabled,
-    ...commands.controls,
-    resourcePaths,
-    gameReady,
-    phase,
-    closeView: screen.sceneView.close,
-    modPicker: currentModPicker(),
-    dialog,
-    saveSession,
-    saveManagers,
-    resolveResource: runtime.resolveResource,
-    resolveDialog,
-    executeMessageLink,
-    canChooseAction:
-      gameReady && !busy && !dialog && !saveManagers.length && !selection.pendingSelection,
-    openSaveManager,
-    closeSaveManager,
+    session,
+    engine,
+    screen: {
+      ...screen,
+      compatibility,
+      resourcePaths,
+      resolveResource: runtime.resolveResource,
+    },
+    commands: {
+      ...controls,
+      canChooseAction: session.gameReady && !session.busy && !blocked,
+    },
+    selection,
+    prompts: {
+      blocked,
+      dialog,
+      resolveDialog,
+      executeMessageLink,
+      modPicker: qspModPicker(dialog, compatibility, runtime.resources, desktop?.pickQspLibrary),
+      saveManagers,
+      openSaveManager,
+      closeSaveManager,
+    },
   };
 }
+
+export type QspPlayer = ReturnType<typeof useQspPlayer>;

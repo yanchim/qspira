@@ -9,6 +9,7 @@ import { girlLife } from "../src/lib/qsp-compatibility/girl-life.ts";
 import { genericCompatibility } from "../src/lib/qsp-compatibility/index.ts";
 import { QspPanel } from "../src/lib/qsp-engine/contracts.ts";
 import { parseQspMarkup } from "../src/lib/qsp-markup.ts";
+import { qspModPicker } from "../src/lib/qsp-mod-picker.ts";
 import { colorKey, readQspPalette } from "../src/lib/qsp-palette.ts";
 import { QspResources } from "../src/lib/qsp-resources.ts";
 import type { WorkspaceWindowId } from "../src/lib/qsp-workspace-model.ts";
@@ -28,7 +29,8 @@ function workspace(
     hiddenWindows?: WorkspaceWindowId[];
   } = {},
 ) {
-  const player = {
+  const { gameReady = true, phase = "ready", ...screenOverrides } = overrides;
+  const screen = {
     main: "Story",
     stats: "",
     actions: [],
@@ -36,10 +38,10 @@ function workspace(
     visible: {},
     resourcePaths: new Set(),
     htmlEnabled: true,
-    gameReady: true,
+    sceneView: { inlineImage },
     compatibility: girlLife,
     resolveResource: () => undefined,
-    ...overrides,
+    ...screenOverrides,
   };
   return new window.DOMParser().parseFromString(
     renderToStaticMarkup(
@@ -47,8 +49,9 @@ function workspace(
         SoundSettingsProvider,
         null,
         createElement(QspWorkspace, {
-          player,
-          inlineImage,
+          session: { gameReady, phase, busy: false },
+          screen,
+          commands: { canChooseAction: gameReady },
           hiddenWindows,
         }),
       ),
@@ -57,12 +60,42 @@ function workspace(
   );
 }
 
-test("only the Girl Life mod-name prompt is eligible for the file picker", () => {
-  const prompt = "input mod name (as for the example image above, input <b>isample</b>)";
-  assert.equal(girlLife.modDirectory(prompt), "mod");
-  assert.equal(genericCompatibility.modDirectory?.(prompt), undefined);
-  assert.equal(girlLife.modDirectory("Are you sure you want to delete this mod?"), undefined);
-  assert.equal(girlLife.modDirectory("Enter a new name"), undefined);
+const modPrompt = {
+  id: 1,
+  kind: "input",
+  engine: "legacy",
+  text: "input mod name (as for the example image above, input <b>isample</b>)",
+} as const;
+
+test("only the Girl Life mod-name input lists libraries in the current mod directory", () => {
+  const resources = new QspResources();
+  resources.replace(
+    ["mod/b.qsp", "mod/a.QSP", "mod/info.txt", "mod/sub/c.qsp", "other.qsp"].map(
+      (path) => [path, new File([], path.split("/").at(-1)!)] as const,
+    ),
+  );
+  assert.deepEqual(qspModPicker(modPrompt, girlLife, resources), {
+    directory: "mod",
+    names: ["a.QSP", "b.qsp"],
+  });
+  assert.equal(qspModPicker(modPrompt, genericCompatibility, resources), undefined);
+  const message = { id: 1, kind: "message", html: true, text: modPrompt.text } as const;
+  assert.equal(qspModPicker(message, girlLife, resources), undefined);
+  for (const text of ["Are you sure you want to delete this mod?", "Enter a new name"]) {
+    assert.equal(qspModPicker({ ...modPrompt, text }, girlLife, resources), undefined);
+  }
+});
+
+test("the desktop mod picker opens the active world's folder only when requested", async (t) => {
+  const resources = new QspResources();
+  resources.replace([], "/games");
+  resources.enterWorld("episode/glife.qsp");
+  const browse = t.mock.fn(async () => "example");
+  const picker = qspModPicker(modPrompt, girlLife, resources, browse);
+  assert.ok(picker && "browse" in picker);
+  assert.equal(browse.mock.callCount(), 0);
+  assert.equal(await picker.browse(), "example");
+  assert.deepEqual(browse.mock.calls[0].arguments, ["/games", "episode/mod"]);
 });
 
 test("game commands and web links use the shadcn link variant while explicit accents stay distinct", () => {

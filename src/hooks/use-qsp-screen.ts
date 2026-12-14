@@ -15,7 +15,7 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
   const [visible, setVisible] = useState<Record<number, boolean>>({});
   const [display, setDisplay] = useState<QspDisplaySettings>();
   const htmlEnabled = display?.htmlEnabled ?? false;
-  const sceneView = useQspSceneView(
+  const { show, ...sceneView } = useQspSceneView(
     compatibility,
     htmlEnabled && visible[QspPanel.MAIN] !== false ? main : "",
     visible[QspPanel.VIEW] !== false,
@@ -44,7 +44,7 @@ export function useQspScreen(runtime: QspPlayerRuntime, compatibility: QspCompat
       stats: setStats,
       actions: setActions,
       objects: setObjects,
-      view: sceneView.show,
+      view: show,
       panel(panel: number, shown: boolean) {
         setVisible((value) => ({ ...value, [panel]: shown }));
       },

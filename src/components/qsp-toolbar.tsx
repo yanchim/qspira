@@ -9,36 +9,31 @@ import { SoundSettings } from "@/components/sound-settings";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { QspPlayer } from "@/hooks/use-qsp-player";
 import { desktop } from "@/lib/desktop";
-import type { EnginePreference } from "@/lib/qsp-engine/contracts";
 import type { SaveMode } from "@/lib/qsp-save-session";
+
 const native = Boolean(desktop);
 
-type Props = ComponentProps<typeof QspFileControls> &
-  ComponentProps<typeof QspWindowMenu> & {
-    enginePreference: EnginePreference;
-    setEnginePreference: (value: EnginePreference) => void;
-    busy: boolean;
-    fileName: string;
-    engineVersion: string;
-    gameReady: boolean;
-    manualSaveDisabled: boolean;
-    openSaveManager: (mode: SaveMode) => void;
-  };
+type Props = ComponentProps<typeof QspWindowMenu> & {
+  session: Pick<
+    QspPlayer["session"],
+    "busy" | "fileName" | "engineVersion" | "gameReady" | "manualSaveDisabled"
+  >;
+  engine: QspPlayer["engine"];
+  selection: ComponentProps<typeof QspFileControls>;
+  openSaveManager: (mode: SaveMode) => void;
+};
 
 export function QspToolbar({
-  enginePreference,
-  setEnginePreference,
-  busy,
-  fileName,
-  engineVersion,
-  manualSaveDisabled,
-  gameReady,
+  session,
+  engine,
+  selection,
   openSaveManager,
   hiddenWindows,
   setWindowVisible,
-  ...fileControls
 }: Props) {
+  const { busy, fileName, engineVersion, manualSaveDisabled, gameReady } = session;
   return (
     <header
       aria-label="Player toolbar"
@@ -70,7 +65,7 @@ export function QspToolbar({
             native && "[app-region:no-drag]",
           )}
         >
-          <QspFileControls {...fileControls} />
+          <QspFileControls {...selection} />
           <Button
             variant="outline"
             size="sm"
@@ -97,9 +92,9 @@ export function QspToolbar({
           </Button>
           <QspWindowMenu hiddenWindows={hiddenWindows} setWindowVisible={setWindowVisible} />
           <QspEnginePicker
-            value={enginePreference}
+            value={engine.preference}
             engineVersion={engineVersion}
-            onChange={setEnginePreference}
+            onChange={engine.setPreference}
           />
           <SoundSettings />
           <ThemeToggle />
