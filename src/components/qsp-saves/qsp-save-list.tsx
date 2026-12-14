@@ -13,7 +13,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
-import type { QspSaveInfo } from "@/lib/qsp-saves";
+import type { QspSaveInfo } from "@/shared/save-slots";
 
 import type { SaveManagerProps } from "./use-save-manager";
 

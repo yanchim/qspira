@@ -1,4 +1,4 @@
-import type { QspSave, QspSaveInfo } from "../lib/qsp-saves.ts";
+import type { QspSave, QspSaveInfo } from "./save-slots.ts";
 
 export type DesktopFolder = {
   access: number;

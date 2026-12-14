@@ -13,10 +13,14 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
-import { savePath, type QspSave, type QspSaveInfo } from "../src/lib/qsp-saves.ts";
+import {
+  saveExtension,
+  savePath,
+  type QspSave,
+  type QspSaveInfo,
+} from "../src/shared/save-slots.ts";
 
 const unsupportedLink = new Set(["EPERM", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
-const saveExtension = /\.(sav|qsp-save)$/i;
 const virtualPrefix = "~qsp-";
 
 function hasCode(error: unknown, code: string) {

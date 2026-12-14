@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { saveName, savePath } from "../src/lib/qsp-saves.ts";
+import { manualSaveTarget, saveName, savePath } from "../src/shared/save-slots.ts";
+
+test("manual saves preserve existing script slots and add an extension only for new names", () => {
+  const entries = [{ name: "chapter/quick", updatedAt: 0 }];
+  assert.equal(manualSaveTarget(" chapter\\quick ", entries), "chapter/quick");
+  assert.equal(manualSaveTarget("chapter/next", entries), "chapter/next.sav");
+  assert.equal(manualSaveTarget("chapter/next.QSP-SAVE", entries), "chapter/next.QSP-SAVE");
+});
 
 test("exports and imports use portable file names", () => {
   assert.equal(saveName("quicksave.sav"), "quicksave.sav");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { QspSaveSession } from "../src/lib/qsp-save-session.ts";
-import type { QspSave } from "../src/lib/qsp-saves.ts";
+import type { QspSave } from "../src/shared/save-slots.ts";
 
 const entry: QspSave = {
   game: "game-a",

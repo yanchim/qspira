@@ -1,4 +1,4 @@
-import type { QspSave } from "./qsp-saves";
+import type { QspSave } from "../shared/save-slots";
 
 export type SaveMode = "save" | "load";
 type SaveEngine = {
